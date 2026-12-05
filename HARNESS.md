@@ -20,7 +20,12 @@ Run `node tools/integration-demo/demo.mjs` to show the demo and `node --test too
 
 ## Start Here
 
-Use `/ship <task>` for a substantial change.
+Use `/ship <task>` for a substantial change when the command resolves to the harness skill.
+On a host with its own `/ship` command, use this prompt with the path to your harness checkout or installed skill:
+
+> Read `skills/ship/SKILL.md` from my agent-agnostic harness and run it in delivery mode for this task. Add a status endpoint for export jobs.
+
+To resume on that host, ask it to read the same file and pass `continue <task-id>`. Ship loads its phase skills from the harness copy it started from.
 When you type `/ship` yourself, it selects professional delivery mode with the three human gates and the professional repository preflight.
 For an ordinary request without a manually typed `/ship`, the harness may select Ship automatically while preserving personal mode and its gate-free posture.
 For example:

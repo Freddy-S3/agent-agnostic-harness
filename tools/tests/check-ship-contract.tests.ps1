@@ -30,12 +30,17 @@ $duckLink = '\[Ship rubber duck\]\(\.\./ship-rubber-duck/SKILL\.md\)'
 
 Write-Host 'check-ship-contract.tests' -ForegroundColor Cyan
 
+Assert ($ship -match 'An explicit request to run the harness Ship by its `skills/ship/SKILL\.md` path has the same delivery-mode semantics') 'explicit harness file invocation selects delivery mode'
+Assert ($ship -match 'Use native skill loading when it resolves to that file\. Otherwise open the file directly') 'phase execution falls back to the harness file'
+Assert ($implementPhase -match 'Otherwise the parent performs the same context step after the main implementation') 'context capture runs inline without isolation'
+
+
 Assert ($ship -match '## Human-visible gates') 'ship names the human-visible gate contract'
 Assert (($ship -split 'Stop with the complete Gate 1 block').Count -eq 2) 'Gate 1 is required as a standalone response'
 Assert (($ship -split 'Stop with the complete Gate 2 block').Count -eq 2) 'Gate 2 is required as a standalone response'
 Assert (($ship -split 'Stop with the complete Gate 3 block').Count -eq 2) 'Gate 3 is required as a standalone response'
 Assert ($ship -match 'Elapsed-time.*never replace') 'telemetry cannot replace gate text'
-Assert ($ship -match 'After every `proceed`, always schedule one context worker') 'proceed always schedules context capture'
+Assert ($ship -match 'After every `proceed`, run the context step') 'proceed always schedules context capture'
 Assert ($ship -match 'After every approved implementation, always run the context worker') 'every approved implementation reviews and refreshes project context'
 Assert ($ship -notmatch 'proceed \+ context') 'ship no longer exposes the optional context shortcut'
 Assert ($harness -notmatch 'proceed \+ context') 'harness guide no longer exposes the optional context shortcut'
@@ -60,8 +65,8 @@ Assert ($harness -match 'When you type `/ship` yourself.*professional delivery m
 
 Assert ($duck -match '(?ms)\A---\r?\nname: ship-rubber-duck\r?\n.*?^---\s.*^## Planning\r?$.*^## Review\r?$.*^## Result\r?$') 'the portable skill defines planning, review, and a result'
 Assert ($duck -notmatch '(?m)^disable-model-invocation:\s*true') 'the skill remains model-invocable'
-Assert ($planPhase -match "(?s)Then run .*?Before presenting Gate 1 or handing a personal-mode plan to implementation, run $duckLink in planning mode\..*?GATE 1 - PLAN") 'the settled plan invokes the duck before Gate 1 and personal implementation'
-Assert ($implementPhase -match '(?s)Require a clear planning rubber-duck result for the current plan before implementation, including on resume and in personal mode\..*?Load NEWFEATURE') 'implementation checks for a current planning result before loading implementation skills'
+Assert ($planPhase -match "(?s)Then apply \[Plan\]\(\.\./plan/SKILL\.md\).*?Before presenting Gate 1 or handing a personal-mode plan to implementation, run $duckLink in planning mode\..*?GATE 1 - PLAN") 'the settled plan invokes the duck before Gate 1 and personal implementation'
+Assert ($implementPhase -match '(?s)Require a clear planning rubber-duck result for the current plan before implementation, including on resume and in personal mode\..*?Load \[New Feature\]\(\.\./newfeature/SKILL\.md\)') 'implementation checks for a current planning result before loading implementation skills'
 Assert ($reviewPhase -match "(?s)The synthesis owner must reconcile duplicate findings.*?Before finalizing .*? verdict, run $duckLink in review mode against the settled diff and validation evidence\..*?GATE 2 - CODE REVIEW") 'the settled review invokes the duck before the verdict'
 Assert ($reviewPhase -match '(?s)Require a current review rubber-duck result to publish a verdict or leave Evaluate, including after a review rerun or resume\..*?Personal mode and the trivial/config-only .*? shortcut still require the check\..*?GATE 2 - CODE REVIEW') 'review reruns, resumes, and gate-free paths require a current result'
 

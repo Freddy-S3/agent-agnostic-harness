@@ -34,6 +34,15 @@ The direct command is the user's delivery-mode switch; `/freddy` remains the del
 It sets a planning window only when the user asks for one; without it, take the time the task needs.
 Treat the window as a quality-preserving deadline: keep required ticket, security, and scoped-instruction checks, and if the window expires, report the incomplete evidence instead of inventing confidence.
 
+An explicit request to run the harness Ship by its `skills/ship/SKILL.md` path has the same delivery-mode semantics as a human-typed `/ship <task>`. For a continuation, load the same file and use the recorded mode, phase, and gate from the ledger.
+When the host exposes another command named `/ship`, select this file explicitly.
+
+### Resolve phase skills
+
+Names such as `/plan`, `/closing`, and `/codereview` refer to harness skills. Resolve each applicable phase skill to its `skills/<name>/SKILL.md` in the same harness checkout or installed copy as Ship.
+Use native skill loading when it resolves to that file. Otherwise open the file directly and apply it in the current conversation with the current phase packet.
+Load phase instructions when their step runs. If the applicable file cannot be read, record the missing path and affected step in the ledger and surface the gap at the existing blocker or evidence boundary.
+
 When the host supports scoped agent modes, invoking `/ship` from a project-specific agent (`@<agent> /ship <task>`) is preferred, since the agent supplies the project's conventions.
 
 ---
@@ -296,7 +305,7 @@ Planning takes the task's framing as given and optimises inside it, so a premise
 Name what must be true, say how it was established, run the cheapest check that would falsify it, and name what scope could be dropped.
 If the premise is large or cannot be checked cheaply, route to `/grilling` instead of proceeding on the assumption.
 
-Then run `/plan` with the preflight packet and selected mode.
+Then apply [Plan](../plan/SKILL.md) with the preflight packet and selected mode.
 Fast mode uses the narrow path described above; Standard and Deep may fan out independent, read-only exploration before the parent synthesizes the plan.
 Use no more than three workers in a wave, start them together, wait for all reports, and keep writes serialized.
 The completion predicate is: affected files and why, observable done condition, reference or an explicit reason none exists, blockers, and an ordered implementation plan appropriate to the selected mode.
@@ -368,7 +377,7 @@ The Gate 1 block above is a rendering contract: replace every placeholder with t
 
 Require a clear planning rubber-duck result for the current plan before implementation, including on resume and in personal mode.
 Return to Phase 1-2 if the result is missing, stale, or unresolved.
-Load NEWFEATURE or DEBUGGING skill based on task type.
+Load [New Feature](../newfeature/SKILL.md) or [Debugging](../debugging/SKILL.md) based on task type.
 If the professional Gate 1 packet reported `missing - initialization required`, initialize the approved target before any branch/worktree write and record the returned repository root in the phase handoff.
 Implement the plan as dependency-ordered waves:
 1. Keep the default path sequential with one task owner and one active writing agent per worktree.
@@ -384,14 +393,17 @@ Implement the plan as dependency-ordered waves:
 At each implementation wave, emit one compact start line and one completion line with the worker count.
 For example: `[parallel] Wave 1 started: service | tests` and `[parallel] Wave 1 complete: 2 workers returned`.
 
+For each delegated implementation slice, derive its allowed paths, required inputs, observable completion check, and result artifact from the approved plan.
+Keep slices that share a write path or need another slice's uncommitted output in dependency order. When delegation or worktree isolation is unavailable, run the same slices in order in the owning tree.
+
 Use the Gate 1 plan to form an implementation packet with three optional lanes: the owning implementation slice, disjoint test or fixture work, and documentation or context work.
 Run only lanes with disjoint write ownership and a clear completion predicate; keep shared-file edits and integration wiring with one owner.
 If a worker fails, preserve the completed lanes and retry only the failed or stale lane rather than restarting the whole phase.
 
-After every `proceed`, always schedule one context worker after the implementation changes are available and before final synthesis/review, even when no stable context changes are expected.
-The worker reads the settled diff, existing context file if present, and `docs/PROJECT-CONTEXT-TEMPLATE.md` when creating a new file.
-It may write only `docs/PROJECT-CONTEXT.md`, must preserve existing factual entries and settled decisions, and must not copy chat history or speculative implementation details.
-Use an isolated worktree and claim for the context writer when the host supports it; otherwise serialize the write after the main implementation and say so.
+After every `proceed`, run the context step once the implementation changes are available and before final synthesis/review, even when no stable context changes are expected.
+The context step reads the settled diff, existing context file if present, and `docs/PROJECT-CONTEXT-TEMPLATE.md` when creating a new file.
+The step may write only `docs/PROJECT-CONTEXT.md`, must preserve existing factual entries and settled decisions, and must not copy chat history or speculative implementation details.
+Use an isolated worktree and claim for the context writer when the host supports it. Otherwise the parent performs the same context step after the main implementation and reports that it ran inline.
 If an isolated worktree cannot see uncommitted implementation changes, pass the settled changed paths and diff as its reference or use the serialized fallback.
 The parent integrates only the returned context-file change after checking it against the settled implementation state.
 Report its status as `  ✓ project context → docs/PROJECT-CONTEXT.md` or `  ↳ project context unavailable → parent will apply the template`.
@@ -414,7 +426,9 @@ If a result is invalid, preserve other completed lanes and retry only the invali
 
 ### Phase 4: Synthesize (automatic - no gate)
 
-After implementation settles, form a validation packet from the changed paths, risk markers, and acceptance criteria.
+Before forming the validation packet for a code change, scan the implementation diff for duplicated logic, needless indirection, and avoidable work on the changed path.
+Apply only behavior-preserving fixes within the approved scope. Carry uncertain or broader findings into Evaluate for disposition.
+Form the validation packet from the resulting changed paths, risk markers, and acceptance criteria.
 When a project has a factory manifest, invoke `/replay` for its representative cases and record the JSON report and tested changes in the ledger so Closing can reuse the result.
 Run independent checks in one bounded validation wave when their tools do not share a server, generated output, or mutable fixture: build, lint or static checks, focused tests, and browser or integration checks.
 Keep dependent checks sequential, wait for every lane, and synthesize one evidence record.
@@ -439,7 +453,7 @@ When the changed UI has an E2E suite, run the browser validation path:
 
 ### Phase 5: Evaluate (automatic → outputs Gate 2)
 
-Run an **adversarial** review of the complete diff using `/codereview` and hold its findings for synthesis before publishing a verdict.
+Run an **adversarial** review of the complete diff using [Code Review](../codereview/SKILL.md) and hold its findings for synthesis before publishing a verdict.
 `/codereview` owns the reviewer mindset, review checklist, finding labels, Standards and Spec-Fidelity axes, smell baseline, and debugging-change filter.
 `/ship` owns the gate presentation, approval timing, and the post-approval remediation sequence below.
 Make the complete `/codereview` verdict and its findings visible inside Gate 2.
