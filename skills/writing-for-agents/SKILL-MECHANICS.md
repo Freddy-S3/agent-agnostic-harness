@@ -17,6 +17,12 @@ The zero-context-load side of that trade is smaller than it looks, and the cost 
 
 Shared reference that two user-invoked skills both need can live in neither — with `disable-model-invocation: true` on both, neither can fire the other. Push it to a plain file outside the skill system: external reference any skill can point at (a shared file under a `references/` folder, or a doc named directly in each skill body).
 
+## Exercise discovery and execution
+
+Use representative requests to check implicit discovery. Include a clear match, a nearby request owned by another skill, and any overlapping command name.
+Trace the selected workflow once through native discovery and once by opening its `SKILL.md` directly. Verify that each route resolves bundled references and produces the same required result and evidence.
+When a helper or integration is needed, check what the installed copy contains and what the host actually exposes. Give the missing-capability case an explicit outcome.
+
 ## The same axis in instructions, prompts, and agents
 
 The model-invoked/user-invoked trade-off is not skill-specific; each VS Code document type exposes its own version of it:
