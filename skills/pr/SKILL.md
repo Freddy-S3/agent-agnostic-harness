@@ -129,7 +129,10 @@ For an existing PR, verify the pushed head, mergeability, and auto-merge state w
 
 ## Mode
 
-In personal mode, including casual runs that select Ship automatically, merge after checks pass without an approval prompt.
+In personal mode, including casual runs that select Ship automatically, open the PR ready for review by default and merge after required checks pass without an approval prompt.
+Use a draft when the user asks for one or the work still has a required completion check outstanding. Promote an existing draft when that reason is resolved and the active route authorizes delivery.
+Record optional follow-up validation in the PR or final report and continue to merge if the required checks and repository rules allow it.
+When the local completion script is unavailable, use the connected provider to verify the current head, default target, and required checks, mark the PR ready, and merge with the verified head as a precondition. Confirm the merged result before reporting completion.
 In delivery mode, show the proposed title and body before creating, enforce the professional auto-merge guard, and honor any tracker rules the repository carries.
 For professional Ship, leave the PR open until Faruk replies `lgtm` for the reviewed head.
 For other delivery workflows, leave the merge to Faruk unless he explicitly authorizes it.
