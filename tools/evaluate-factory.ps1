@@ -85,21 +85,52 @@ function Invoke-FactoryCommand([string]$Command, [int]$Limit, [string]$WorkingDi
 
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
-    if (-not $process.Start()) { throw "could not start shell '$Shell'" }
-    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
-    $stderrTask = $process.StandardError.ReadToEndAsync()
-    $finished = if ($Limit -gt 0) { $process.WaitForExit($Limit) } else { $process.WaitForExit(); $true }
-    if (-not $finished) {
-        try { $process.Kill() } catch { }
-        $process.WaitForExit()
-    }
-    $stdout = $stdoutTask.Result
-    $stderr = $stderrTask.Result
-    return [pscustomobject]@{
-        TimedOut = (-not $finished)
-        ExitCode = if ($finished) { $process.ExitCode } else { $null }
-        Stdout = $stdout
-        Stderr = $stderr
+    try {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        if (-not $process.Start()) { throw "could not start shell '$Shell'" }
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $reads = [System.Threading.Tasks.Task[]]@($stdoutTask, $stderrTask)
+
+        if ($Limit -gt 0) {
+            $finished = $process.WaitForExit([int][Math]::Max(0, $Limit - $timer.ElapsedMilliseconds))
+            if ($finished) {
+                $finished = [System.Threading.Tasks.Task]::WaitAll(
+                    $reads, [int][Math]::Max(0, $Limit - $timer.ElapsedMilliseconds))
+            }
+            if (-not $finished) {
+                if (-not $process.HasExited) {
+                    try {
+                        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+                            & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Null
+                            if ($LASTEXITCODE -ne 0) { throw "taskkill exited $LASTEXITCODE" }
+                        } else {
+                            $process.Kill($true)
+                        }
+                    } catch {
+                        # The shell can exit between checking HasExited and requesting termination.
+                        if (-not $process.HasExited) {
+                            [Console]::Error.WriteLine("factory-eval: process tree cleanup failed: $($_.Exception.Message)")
+                        }
+                    }
+                }
+                # Escaped children may still hold the pipes. Allow a short drain, then keep available output.
+                try { [void][System.Threading.Tasks.Task]::WaitAll($reads, 1000) } catch { }
+            }
+        } else {
+            $process.WaitForExit()
+            [System.Threading.Tasks.Task]::WaitAll($reads)
+            $finished = $true
+        }
+
+        return [pscustomobject]@{
+            TimedOut = (-not $finished)
+            ExitCode = if ($finished) { $process.ExitCode } else { $null }
+            Stdout = if ($stdoutTask.Status -eq 'RanToCompletion') { $stdoutTask.Result } else { '' }
+            Stderr = if ($stderrTask.Status -eq 'RanToCompletion') { $stderrTask.Result } else { '' }
+        }
+    } finally {
+        $process.Dispose()
     }
 }
 

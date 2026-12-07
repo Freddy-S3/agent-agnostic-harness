@@ -48,6 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/evaluate-factory.ps1 `
 ```
 
 The report preserves case origin, expected and actual exit status, latency, bounded output, and optional metrics loaded from a case `metricsPath`.
+A case's optional `maxDurationMs` covers both command execution and output collection. On timeout, the evaluator attempts to terminate the live process tree, allows up to one second for remaining output, and records the case as `timeout`. Keep replay commands in the foreground so their children stay in the managed process tree.
 Use the report to compare harness changes against a representative baseline.
 
 ## Human decisions
