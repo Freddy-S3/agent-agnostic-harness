@@ -1,6 +1,15 @@
 # Queue and Persistence Formats
 
-Read this before writing or updating any queue item, `status/TRACKER.md` entry, or blocked decision.
+Read this before asking a blocking question or writing or updating any queue item, `status/TRACKER.md` entry, or blocked decision.
+
+## Continue while awaiting input
+
+1. Identify the decision, the work that depends on it, and any independent work already authorized. Include shared files, mutable state, and downstream queue dependencies when deciding what can proceed. Pause the dependent work and keep required approval gates in force.
+2. Give the user the decision and its impact in the active conversation. When the host supports asking without ending the turn, use that capability and continue the independent work. When asking ends the turn, finish safe independent work before asking if the question can wait. For an urgent question, ask promptly and record remaining work for resumption.
+3. Delegate an independent slice only when delegation is authorized and its inputs, write ownership, and verification are clear. Keep the decision in the active conversation. If a queue item owns the question, record it on that item and use the queue's answer flow for a reply from another surface.
+4. Before ending the turn, persist unresolved decisions using the queue format below and record the next dependent action in the task ledger when one exists. When an answer arrives, verify it applies to the current decision and state, record it, and resume the dependent work. If independent work is exhausted, stop at the outstanding question with the completed work and the blocked next action.
+
+For example, when a schema decision blocks a migration, a baseline test run against the current revision can continue if it uses independent fixtures and its result is identified as baseline evidence. Migration edits and tests that require the selected schema wait for the answer.
 It carries the field contracts, the parser traps, and the worked example behind the core persistence rule.
 
 - **Write to the queue files, not to `status/TRACKER.md`, when only one is possible.** `TRACKER.md` remains the right place for assumptions and skips, and `/status-report` still reads it, but it is not on the dashboard's path. Keep writing both; if a session can only manage one, the queue file is the one that reaches him.

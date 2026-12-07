@@ -71,6 +71,8 @@ After a failure, Ship retries only the invalidated lane and reuses evidence that
 These accelerators apply in both modes; planning windows remain optional and never lower the professional quality floor.
 For UI or workflow-visible work, Ship carries a compact verification map from user action to expected state and proof artifact.
 Runtime verification uses `/browsertest` even when a project has no pre-existing E2E suite; a build or markup inspection alone is not UI evidence.
+If Ship needs a decision mid-task, answer in the active chat. Independent work can continue while the affected work waits. Pending queue decisions can also be answered from the queue dashboard.
+
 In professional `/ship` runs, Gate 2 keeps a runnable local surface alive and includes a verified `Hand-test URL` or `Hand-test command` before waiting for `lgtm`.
 If no runnable surface exists or startup is blocked, Gate 2 states that explicitly instead of presenting automated results as a substitute for hand testing.
 Casual runs merge pull requests automatically after checks pass, including when the harness selects Ship internally. A human-typed Ship waits for your `lgtm` on the reviewed revision before merging.
