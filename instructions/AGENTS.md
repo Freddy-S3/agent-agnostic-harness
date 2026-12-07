@@ -15,7 +15,7 @@ at the moment its trigger fires. Paths are absolute so they resolve from any hos
 | Read this file | Before you |
 | --- | --- |
 | `~/Repo/Portfolio-Website/docs/rules/resume-content.md` | **Read, edit, generate, or publish any resume content, in any repository.** Fires on `resume.data.json`, anything under `resume/`, `renditions/`, `exports/` or `Certificates/`, any resume build or export script, and any job-application profile or answer text that restates his experience. Read it before the first edit, not after drafting. |
-| `~/Repo/agent-agnostic-harness/instructions/rules/queue-and-persistence.md` | Write or update any queue item, blocked decision, or `status/TRACKER.md` entry |
+| `~/Repo/agent-agnostic-harness/instructions/rules/queue-and-persistence.md` | Ask a blocking question, or write or update any queue item, blocked decision, or `status/TRACKER.md` entry |
 | `~/Repo/agent-agnostic-harness/instructions/rules/web-ui.md` | Report any HTML, CSS, or client-side JS change as done, or ship any page |
 | `~/Repo/agent-agnostic-harness/instructions/rules/renames.md` | Rename any repo, directory, package, module, or URL |
 | `~/Repo/agent-agnostic-harness/instructions/rules/harness-conventions.md` | Add, edit, or remove a skill, instruction file, installer path, or enforcing mechanism |
