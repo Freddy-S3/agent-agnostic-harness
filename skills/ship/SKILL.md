@@ -410,7 +410,7 @@ Report its status as `  ✓ project context → docs/PROJECT-CONTEXT.md` or `  �
 
 Do not create a parallel wave merely because tasks are independent.
 Do not run parallel workers that edit the same file or depend on each other's uncommitted changes.
-If a blocking decision arises mid-implementation that was not in Gate 1, surface it immediately as an inline question and wait for a one-line answer before continuing.
+If a blocking decision arises mid-implementation that was not in Gate 1, follow `instructions/rules/queue-and-persistence.md` under Continue while awaiting input. Pause the affected slice, ask in the active conversation, and continue authorized independent slices when available. Record the paused slice and its next action in the ledger. Apply the answer before resuming that slice.
 
 ### Factory handoff contract
 
