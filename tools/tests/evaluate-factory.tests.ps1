@@ -92,6 +92,26 @@ Assert ($r.Code -ne 0 -and $r.Err -match 'timeout') 'a timed-out case fails the 
 $timeoutReport = Get-Content -Raw -LiteralPath $timeoutReportPath | ConvertFrom-Json
 Assert ($timeoutReport.timedOut -eq 1) 'the report distinguishes timeout from ordinary failure'
 
+$childScript = Join-Path $script:root 'external-child.ps1'
+$childReady = Join-Path $script:root 'external-child.ready'
+@'
+param([string]$Ready)
+Set-Content -LiteralPath $Ready -Value 'started'
+Start-Sleep -Seconds 10
+'@ | Set-Content -LiteralPath $childScript
+$childCommand = "& '$($shellPath.Replace("'", "''"))' -NoProfile -ExecutionPolicy Bypass -File '$($childScript.Replace("'", "''"))' '$($childReady.Replace("'", "''"))'"
+$childManifest = Write-Manifest @{
+    schemaVersion = 1
+    name = 'external-child-timeout'
+    cases = @(@{ id = 'child-timeout'; origin = 'inherited output pipes'; command = $childCommand; maxDurationMs = 3500 })
+}
+$childReportPath = Join-Path $script:root 'external-child-report.json'
+$r = Invoke-Evaluator $childManifest $childReportPath
+$childReport = Get-Content -Raw -LiteralPath $childReportPath | ConvertFrom-Json
+Assert (Test-Path -LiteralPath $childReady) 'the external child starts before the timeout'
+Assert ($r.Code -eq 7 -and $childReport.timedOut -eq 1) 'an external child timeout writes a timeout report'
+Assert ($childReport.cases[0].durationMs -lt 7000) 'inherited output pipes do not hold replay until the child exits'
+
 $badManifest = Write-Manifest @{ schemaVersion = 1; name = 'bad'; cases = @(@{ id = 'missing-origin'; command = 'exit 0' }) }
 $r = Invoke-Evaluator $badManifest (Join-Path $script:root 'bad.json')
 Assert ($r.Code -ne 0 -and $r.Err -match 'origin') 'cases without origin are rejected'
