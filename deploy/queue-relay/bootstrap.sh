@@ -35,7 +35,7 @@ ensure_user() {
 
 install_app() {
   [[ -d "$SOURCE_DIR" ]] || die "missing queue dashboard source at $SOURCE_DIR"
-  for file in server.mjs action-contract.mjs adapters.mjs control-center.mjs; do
+  for file in server.mjs action-contract.mjs adapters.mjs control-center.mjs queue-sync.mjs; do
     [[ -f "$SOURCE_DIR/$file" ]] || die "missing queue dashboard file $SOURCE_DIR/$file"
     install -o root -g root -m 0644 "$SOURCE_DIR/$file" "$APP_DIR/$file"
   done
@@ -63,6 +63,7 @@ ensure_env() {
   grep -q '^PORT=' "$ENV_FILE" || printf 'PORT=4317\n' >> "$ENV_FILE"
   grep -Eq '^QUEUE_TOKEN=.+$' "$ENV_FILE" || printf 'QUEUE_TOKEN=%s\n' "$(openssl rand -hex 24)" >> "$ENV_FILE"
   grep -Eq '^QUEUE_SNAPSHOT_KEY=.+$' "$ENV_FILE" || printf 'QUEUE_SNAPSHOT_KEY=%s\n' "$(openssl rand -hex 32)" >> "$ENV_FILE"
+  grep -q '^QUEUE_SYNC_ENABLED=' "$ENV_FILE" || printf 'QUEUE_SYNC_ENABLED=1\n' >> "$ENV_FILE"
   chmod 0600 "$ENV_FILE"
 }
 

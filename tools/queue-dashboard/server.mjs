@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { controlCenter } from "./control-center.mjs";
 import { createConfiguredAdapters } from "./adapters.mjs";
+import { createQueueSync, queueFileHash } from "./queue-sync.mjs";
 import {
   ActionContractError,
   ActionStore,
@@ -45,6 +46,12 @@ const FILES = [
   { file: "QUEUE-PHONE.md", gate: "On your phone", hint: "browser, GitHub app" },
 ];
 const ANSWERS_FILE = "ANSWERS.jsonl";
+const QUEUE_SYNC_ENABLED = process.env.QUEUE_SYNC_ENABLED === "1";
+const queueSync = createQueueSync({
+  directory: QUEUE_DIR,
+  files: [...FILES.map(({ file }) => file), ANSWERS_FILE],
+  atomicRename: renameWithRetry,
+});
 
 // How much of the archive stays expanded. Freddy reads this on a phone and asked for
 // "the last week or so" at a glance; everything older stays reachable behind a disclosure
@@ -134,7 +141,7 @@ async function loadSnapshotKey() {
 let TOKEN = "";
 
 function sameToken(given) {
-  if (typeof given !== "string") return false;
+  if (!TOKEN || typeof given !== "string") return false;
   const a = Buffer.from(given);
   const b = Buffer.from(TOKEN);
   // Compare lengths separately; timingSafeEqual throws on a length mismatch.
@@ -151,6 +158,11 @@ function cookieToken(req) {
 }
 
 const authed = (req) => sameToken(cookieToken(req));
+
+function syncAuthed(req) {
+  const bearer = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+  return sameToken(bearer);
+}
 
 const UNLOCK_PAGE = /* html */ `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -888,32 +900,33 @@ function applyAnswer(text, title, answer, actionId = "") {
   return text.slice(0, block.bodyAt) + body + text.slice(block.end);
 }
 
-async function writeAnswer({ file, title, answer, mtime, actionId = "" }) {
-  const path = join(QUEUE_DIR, file);
-  const st = await stat(path);
-  // Someone else wrote since the page read. Refuse rather than overwrite their work.
-  if (mtime && st.mtimeMs > Number(mtime) + 1) {
-    const e = new Error("queue file changed on disk since this page loaded - reload and retry");
-    e.code = 409;
-    throw e;
-  }
+async function writeAnswer({ file, title, answer, mtime, revision, actionId = "" }) {
+  return queueSync.withWriteLock(file, async () => {
+    const path = join(QUEUE_DIR, file);
+    const [bytes, st] = await Promise.all([readFile(path), stat(path)]);
+    if ((mtime && st.mtimeMs > Number(mtime) + 1) || (revision && queueFileHash(bytes) !== revision)) {
+      const e = new Error("queue file changed on disk since this page loaded - reload and retry");
+      e.code = 409;
+      throw e;
+    }
 
-  const text = await readFile(path, "utf8");
-  const next = applyAnswer(text, title, answer, actionId);
-  if (next === null) {
-    const e = new Error(`no queue item titled "${title}" in ${file}`);
-    e.code = 404;
-    throw e;
-  }
-  if (next === text) return { alreadyApplied: true };
+    const text = bytes.toString("utf8");
+    const next = applyAnswer(text, title, answer, actionId);
+    if (next === null) {
+      const e = new Error(`no queue item titled "${title}" in ${file}`);
+      e.code = 404;
+      throw e;
+    }
+    if (next === text) return { alreadyApplied: true };
 
-  await copyFile(path, path + ".bak");
-  const tmp = `${path}.tmp-${process.pid}`;
-  await writeFile(tmp, next, "utf8");
-  await renameWithRetry(tmp, path);
+    await copyFile(path, path + ".bak");
+    const tmp = `${path}.tmp-${process.pid}`;
+    await writeFile(tmp, next, "utf8");
+    await renameWithRetry(tmp, path);
 
-  await appendTriage(title, answer);
-  return { alreadyApplied: false };
+    await appendTriage(title, answer);
+    return { alreadyApplied: false };
+  });
 }
 
 // Ticking a box rewrites exactly one character on one line. The index locates the line and
@@ -1057,7 +1070,8 @@ async function queueActionContext(file, title) {
   }
   const path = join(QUEUE_DIR, file);
   try {
-    const [text, st] = await Promise.all([readFile(path, "utf8"), stat(path)]);
+    const [bytes, st] = await Promise.all([readFile(path), stat(path)]);
+    const text = bytes.toString("utf8");
     const block = splitBlocks(text).find((entry) => entry.title === title);
     if (!block) throw new ActionContractError("TARGET_NOT_FOUND", `no queue item titled "${title}" in ${file}`, 404);
     const item = parseItem(block, file, new Map());
@@ -1070,6 +1084,7 @@ async function queueActionContext(file, title) {
       sessionRef: item.sessionRef,
       requirements: item.requirements,
       queueMtime: st.mtimeMs,
+      revision: queueFileHash(bytes),
       liveAvailable: true,
     };
   } catch (error) {
@@ -1122,6 +1137,7 @@ async function submitPortalAction(body) {
         title: action.target.title,
         answer: actionAnswer(action),
         mtime: action.consistency.queueMtime,
+        revision: context.revision,
         actionId: action.actionId,
       });
       return { applied: true, ...result };
@@ -2064,6 +2080,11 @@ async function readBody(req) {
 
 const handler = async (req, res) => {
   try {
+    if (req.url === "/api/sync" || req.url.startsWith("/api/sync/")) {
+      if (!QUEUE_SYNC_ENABLED) return res.writeHead(404).end("not found");
+      return await queueSync.serve(req, res, syncAuthed(req));
+    }
+
     if (req.method === "POST" && req.url === "/unlock") {
       const given = new URLSearchParams(await readBody(req)).get("token") || "";
       if (!sameToken(given.trim())) {
@@ -2199,7 +2220,6 @@ if (process.env.QUEUE_DASHBOARD_NO_LISTEN !== "1") {
 
   console.log(`reading: ${QUEUE_DIR}`);
   console.log(`repo root: ${REPO_ROOT}`);
-  console.log(`unlock token: ${TOKEN}`);
   console.log(`token file: ${TOKEN_FILE}`);
 }
 

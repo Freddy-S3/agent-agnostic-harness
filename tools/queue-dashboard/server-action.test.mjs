@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,6 +41,7 @@ test("authenticated actions are durable, forged actions are rejected, and offlin
     noListen: "QUEUE_DASHBOARD_NO_LISTEN",
     offline: "QUEUE_OFFLINE",
     snapshotKey: "QUEUE_SNAPSHOT_KEY",
+    syncEnabled: "QUEUE_SYNC_ENABLED",
   };
   const previous = Object.fromEntries(Object.entries(envNames).map(([key, name]) => [key, process.env[name]]));
   const queue = `## Synthetic queue item\nStatus: blocked\nProject: harness\nRepo: C:/Users/example/Repo/harness\nSession: session-1\nRun: run-1\nBlocked reason: Choose a safe action.\nOptions:\n- Approve the item\nLog:\n- 2026-11-19: waiting for the owner.\n`;
@@ -48,6 +50,7 @@ test("authenticated actions are durable, forged actions are rejected, and offlin
   process.env.QUEUE_DIR = directory;
   process.env.QUEUE_TOKEN = "synthetic-token";
   process.env.QUEUE_DASHBOARD_NO_LISTEN = "1";
+  process.env.QUEUE_SYNC_ENABLED = "1";
   delete process.env.QUEUE_OFFLINE;
   try {
     const { handler, initializeDashboardForTests } = await import(`./server.mjs?test=${Date.now()}`);
@@ -105,6 +108,8 @@ test("authenticated actions are durable, forged actions are rejected, and offlin
     assert.equal(secondJson.duplicate, true);
     const updated = await readFile(join(directory, "QUEUE-PC.md"), "utf8");
     assert.equal((updated.match(/\[action:synthetic-action\]/g) || []).length, 2);
+    const sync = await request(handler, { url: "/api/sync", headers: { authorization: "Bearer synthetic-token" } });
+    assert.equal(sync.json().files["QUEUE-PC.md"].content, updated);
     const audit = await readFile(join(directory, ".queue-action-audit.jsonl"), "utf8");
     assert.match(audit, /"event":"duplicate"/);
 
@@ -133,6 +138,60 @@ test("authenticated actions are durable, forged actions are rejected, and offlin
       const name = envNames[key];
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
+    }
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("queue sync enforces bearer credentials and compare-and-swap across durable UTF-8 files", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "queue-server-sync-"));
+  const env = { QUEUE_DIR: directory, QUEUE_TOKEN: "sync-test-token", QUEUE_DASHBOARD_NO_LISTEN: "1", QUEUE_SYNC_ENABLED: "1" };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  try {
+    const { handler, initializeDashboardForTests } = await import(`./server.mjs?sync=${Date.now()}`);
+    await initializeDashboardForTests();
+    const auth = { authorization: "Bearer sync-test-token" };
+    const read = () => request(handler, { url: "/api/sync", headers: auth });
+    const put = (file, body, headers) => request(handler, {
+      method: "PUT", url: `/api/sync/${file}`, headers: { ...auth, ...headers }, body,
+    });
+    const create = { "if-none-match": "*" };
+    const match = (revision) => ({ "if-match": `"${revision}"` });
+    const digest = (body) => createHash("sha256").update(body).digest("hex");
+    assert.equal((await request(handler, { url: "/api/sync" })).status, 401);
+    assert.equal((await request(handler, { url: "/api/sync", headers: { cookie: "qd=sync-test-token" } })).status, 401);
+    assert.equal((await request(handler, { url: "/api/queue", headers: auth })).status, 401);
+    assert.deepEqual((await read()).json().files, { "QUEUE-PC.md": null, "QUEUE-PHONE.md": null, "ANSWERS.jsonl": null });
+    assert.equal((await put("QUEUE-PC.md", "unconditional", {})).status, 428);
+    assert.equal((await put("QUEUE-PC.md", "ambiguous", { ...match("0".repeat(64)), ...create })).status, 400);
+    assert.equal((await put("QUEUE-PC.md", Buffer.from([0xff]), create)).status, 400);
+    assert.equal((await put("QUEUE-PC.md", Buffer.alloc(4 * 1024 * 1024 + 1), create)).status, 413);
+    assert.equal((await put("%2e%2e/.dashboard-token", "path traversal", create)).status, 404);
+
+    const initial = "\uFEFF# Queue\r\n\r\n## Synthetic résumé 📋\r\nStatus: blocked\r\n";
+    const seeded = await put("QUEUE-PC.md", initial, create);
+    assert.equal(seeded.status, 201);
+    assert.equal(seeded.headers.etag, `"${digest(initial)}"`);
+    assert.equal((await put("QUEUE-PC.md", "overwritten seed", create)).status, 412);
+    assert.deepEqual((await read()).json().files["QUEUE-PC.md"], { sha256: digest(initial), content: initial });
+    assert.deepEqual(await readFile(join(directory, "QUEUE-PC.md")), Buffer.from(initial));
+    assert.equal((await put("ANSWERS.jsonl", "", create)).status, 201);
+    assert.equal((await read()).json().files["ANSWERS.jsonl"].content, "");
+
+    const updates = [initial + "first decision\r\n", initial + "second decision\r\n"];
+    const writes = await Promise.all(updates.map((content) => put("QUEUE-PC.md", content, match(digest(initial)))));
+    assert.deepEqual(writes.map(({ status }) => status).sort(), [200, 412]);
+    const winner = updates[writes.findIndex(({ status }) => status === 200)];
+    const live = await read();
+    assert.equal(live.headers["cache-control"], "no-store");
+    assert.deepEqual(live.json().files["QUEUE-PC.md"], { sha256: digest(winner), content: winner });
+    assert.equal(writes.find(({ status }) => status === 412).json().sha256, digest(winner));
+    assert.deepEqual(await readFile(join(directory, "QUEUE-PC.md")), Buffer.from(winner));
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
     }
     await rm(directory, { recursive: true, force: true });
   }

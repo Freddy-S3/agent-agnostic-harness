@@ -169,3 +169,25 @@ What *is* tracked here, because it's the actual portfolio artifact:
 - `QUEUE-PC.example.md` / `QUEUE-PHONE.example.md` — invented illustrative items
   showing the pattern in use, safe to publish.
 - This file.
+
+## Import and synchronize the private website
+
+Use Node.js 20 or newer.
+From the machine holding the real queue files, give the queue sync client the website unlock token via `QUEUE_SYNC_TOKEN` or a private file named by `QUEUE_SYNC_TOKEN_FILE`.
+Keep the token and real queue data outside Git.
+
+```powershell
+node tools/queue-sync.mjs seed --queue-dir <local-queue-directory>
+node tools/queue-sync.mjs sync --queue-dir <local-queue-directory>
+node tools/queue-sync.mjs status --queue-dir <local-queue-directory>
+```
+
+`seed` needs both local queue files and creates only missing website files.
+`sync` compares local and website revisions with the last shared revision.
+It pushes local-only changes, pulls website-only changes, and stops on conflicting edits or deletions.
+It verifies the resulting revisions against a fresh response.
+The files are `QUEUE-PC.md`, `QUEUE-PHONE.md`, and `ANSWERS.jsonl` when present.
+
+Queue agents write locally first and delegate the website update and verification to a subagent.
+Website edits stay on the relay when the PC is offline and download the next time a local queue run syncs.
+On a new Cloud host, set `CLAUDE_HARNESS_QUEUE_DIR` to a writable local directory so sync and the queue runner use the same path.

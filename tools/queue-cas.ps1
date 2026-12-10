@@ -51,7 +51,7 @@ $EXIT_USAGE = 4
 $EXIT_MISMATCH = 5
 
 function Get-Fingerprint($p) {
-    if (-not (Test-Path $p)) { return 'absent' }
+    if (-not (Test-Path -LiteralPath $p)) { return 'absent' }
     $bytes = [System.IO.File]::ReadAllBytes($p)
     $sha = [System.Security.Cryptography.SHA256]::Create()
     return ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
@@ -74,7 +74,7 @@ if ($ContentPath) {
         [Console]::Error.WriteLine("$Action takes -Content or -ContentPath, not both.")
         exit $EXIT_USAGE
     }
-    if (-not (Test-Path $ContentPath)) {
+    if (-not (Test-Path -LiteralPath $ContentPath)) {
         [Console]::Error.WriteLine("$Action -ContentPath not found: $ContentPath")
         exit $EXIT_USAGE
     }
@@ -85,36 +85,52 @@ if ($null -eq $Content -or $Content -eq '') {
     exit $EXIT_USAGE
 }
 
-$actual = Get-Fingerprint $Path
-if ($actual -ne $Expect) {
-    Write-Output "MISMATCH: $Path changed since you read it (expected $($Expect.Substring(0,[Math]::Min(12,$Expect.Length))), found $($actual.Substring(0,[Math]::Min(12,$actual.Length))))."
-    Write-Output 'Re-read the file and re-decide before writing. Another session may have logged the same finding.'
+# Share the per-file lock with queue-sync.mjs so a website pull cannot
+# replace a file between the local fingerprint check and the local write.
+$lock = "$Path.sync-lock"
+try {
+    New-Item -Path $lock -ItemType Directory -ErrorAction Stop | Out-Null
+}
+catch {
+    if (-not (Test-Path -LiteralPath $lock)) { throw }
+    Write-Output "MISMATCH: $Path is being written. Re-read and retry."
     exit $EXIT_MISMATCH
 }
+try {
+    $actual = Get-Fingerprint $Path
+    if ($actual -ne $Expect) {
+        Write-Output "MISMATCH: $Path changed since you read it (expected $($Expect.Substring(0,[Math]::Min(12,$Expect.Length))), found $($actual.Substring(0,[Math]::Min(12,$actual.Length))))."
+        Write-Output 'Re-read the file and re-decide before writing. Another session may have logged the same finding.'
+        exit $EXIT_MISMATCH
+    }
 
-if ($Action -eq 'append') {
-    Add-Content -Path $Path -Value $Content -Encoding utf8
-    Write-Output "appended: $Path"
+    if ($Action -eq 'append') {
+        Add-Content -LiteralPath $Path -Value $Content -Encoding utf8
+        Write-Output "appended: $Path"
+        exit 0
+    }
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        [Console]::Error.WriteLine("replace requires an existing file: $Path")
+        exit $EXIT_USAGE
+    }
+
+    # Replace the complete file only after the expected fingerprint matches. The queue
+    # runner uses this for status/checkpoint fields; append remains the smaller primitive
+    # for new entries and answer records.
+    $tmp = "$Path.tmp-$PID"
+    $backup = "$Path.bak-$PID"
+    try {
+        [System.IO.File]::WriteAllText($tmp, $Content, [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::Replace($tmp, $Path, $backup)
+    }
+    finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+    }
+    Write-Output "replaced: $Path"
     exit 0
 }
-
-if (-not (Test-Path -LiteralPath $Path)) {
-    [Console]::Error.WriteLine("replace requires an existing file: $Path")
-    exit $EXIT_USAGE
-}
-
-# Replace the complete file only after the expected fingerprint matches. The queue
-# runner uses this for status/checkpoint fields; append remains the smaller primitive
-# for new entries and answer records.
-$tmp = "$Path.tmp-$PID"
-$backup = "$Path.bak-$PID"
-try {
-    [System.IO.File]::WriteAllText($tmp, $Content, [System.Text.UTF8Encoding]::new($false))
-    [System.IO.File]::Replace($tmp, $Path, $backup)
-}
 finally {
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue
 }
-Write-Output "replaced: $Path"
-exit 0
