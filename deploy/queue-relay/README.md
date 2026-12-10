@@ -70,6 +70,17 @@ curl.exe -I https://queue.alazyengineer.com/
 The expected public state is one open TCP range: 443.
 The first browser visit shows the unlock form; use the token from the protected env file through the console session, then let the browser retain the HttpOnly cookie.
 
+## Queue synchronization
+
+The relay stores `QUEUE-PC.md`, `QUEUE-PHONE.md`, and `ANSWERS.jsonl` in its persistent queue directory.
+Bootstrap enables the sync API with `QUEUE_SYNC_ENABLED=1`.
+Its requests use the owner token in the `Authorization: Bearer` header over HTTPS.
+The browser unlock cookie applies to the dashboard and its action routes.
+
+- `GET /api/sync` returns `{ "files": { ... } }` for the three filenames. Each entry is `null` when absent, or `{ "sha256": "…", "content": "…" }`. The digest covers the exact UTF-8 bytes, including newline style and any BOM.
+- `PUT /api/sync/<filename>` accepts the raw UTF-8 file up to 4 MiB. Send `If-None-Match: *` to create a missing file or `If-Match: "<sha256>"` to replace a known revision. Successful writes return the persisted digest in `ETag` and the JSON `sha256` field.
+- A `412` response means the expected revision differs from the relay's copy. Fetch the current copy and reconcile before another write. Portal answers and machine updates share the same queue files and write lock.
+
 ## Adapter configuration
 
 Cloud and desktop delivery are optional authenticated HTTPS adapters.

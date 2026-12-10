@@ -2,6 +2,14 @@ status/TRACKER.md
 status/TRACKER-ARCHIVE.md
 queue/QUEUE-PC.md
 queue/QUEUE-PHONE.md
+queue/ANSWERS.jsonl
+queue/.queue-sync*
+queue/QUEUE-PC.md.*
+queue/QUEUE-PHONE.md.*
+queue/ANSWERS.jsonl.*
+queue/.QUEUE-PC.md.*.tmp
+queue/.QUEUE-PHONE.md.*.tmp
+queue/.ANSWERS.jsonl.*.tmp
 # Pre-split backlog. Still on disk on at least one machine; never re-track it.
 queue/QUEUE.md
 

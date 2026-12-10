@@ -37,6 +37,24 @@ Adding an item is appending a new `## ` entry with `Status: pending` to whicheve
 
 **Moving an item between queues:** cut the whole `## ` entry (including its `Log:`) from one file and paste it into the other — no format change needed, a queue entry is self-contained. Add a one-line `Log:` note on the move (from which queue, and why). Do this when a blocked PC item turns out to have a phone-doable half worth splitting out.
 
+## Local and website copies
+
+Keep the local queue and the authenticated queue website in sync.
+On a new host, have a website subagent reconcile with the remote queue before selecting work.
+Use the actual local queue directory and never seed from example files.
+
+- Write locally first through `tools/queue-cas.ps1` or the queue runner so local readers see the change immediately.
+- Always spawn a subagent to handle the corresponding website update and any required website code deployment.
+  Give the subagent the resolved queue directory and the changed filenames.
+  The subagent runs `node tools/queue-sync.mjs sync --queue-dir <dir>` and reports the verified read-back.
+  Keep the token in the host's configured environment or token file.
+- Treat a local write as pending website verification until the subagent reports matching revisions.
+  If the relay is unavailable, the local change stays durable and the next write or explicit sync retries it.
+  If both copies changed independently, reconcile using both versions before retrying.
+- Website answers are durable on the relay.
+  Sync before a local queue run to pull website changes when the PC is next available.
+  Ordinary queue writes use the relay API and require no website deployment or timer.
+
 ## Software-factory run boundary
 
 `tools/queue-runner.ps1` is the deterministic boundary around the model-driven workflow.
