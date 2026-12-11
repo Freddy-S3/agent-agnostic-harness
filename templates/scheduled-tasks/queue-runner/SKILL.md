@@ -8,6 +8,8 @@ Invoke the `/queue` skill and follow it. Read these two files first, in this ord
 1. `~/Repo/agent-agnostic-harness/instructions/AGENTS.md`
 2. `~/Repo/agent-agnostic-harness/skills/queue/SKILL.md`
 
+On a Cloud firing, resolve those files in the mounted harness checkout and follow the private queue setup in its `docs/SOFTWARE-FACTORY.md`.
+
 Work `/queue phone` unless this task was created for a different gate. Start by selecting exactly one actionable item with `tools/queue-runner.ps1`; if no item has one valid owning Git repository, exit without starting model work. Everything else - which queue file to read and where it lives, how to pick the next item, what to write before starting, how to checkpoint risky work, what a blocker must carry, when to stop, and how to resume - comes from those two files as they stand today.
 
 If the host exposes model and effort controls, select `gpt-5.6-luna` at `xhigh`. If it does not expose that choice, use the host default without trying to encode the preference in the prompt or a repository file.
