@@ -162,7 +162,9 @@ test("queue sync enforces bearer credentials and compare-and-swap across durable
     assert.equal((await request(handler, { url: "/api/sync" })).status, 401);
     assert.equal((await request(handler, { url: "/api/sync", headers: { cookie: "qd=sync-test-token" } })).status, 401);
     assert.equal((await request(handler, { url: "/api/queue", headers: auth })).status, 401);
-    assert.deepEqual((await read()).json().files, { "QUEUE-PC.md": null, "QUEUE-PHONE.md": null, "ANSWERS.jsonl": null });
+    assert.deepEqual((await read()).json().files, {
+      "QUEUE-PC.md": null, "QUEUE-PHONE.md": null, "ANSWERS.jsonl": null, "JOBS.md": null, "STUDY.md": null,
+    });
     assert.equal((await put("QUEUE-PC.md", "unconditional", {})).status, 428);
     assert.equal((await put("QUEUE-PC.md", "ambiguous", { ...match("0".repeat(64)), ...create })).status, 400);
     assert.equal((await put("QUEUE-PC.md", Buffer.from([0xff]), create)).status, 400);
@@ -188,6 +190,35 @@ test("queue sync enforces bearer credentials and compare-and-swap across durable
     assert.deepEqual(live.json().files["QUEUE-PC.md"], { sha256: digest(winner), content: winner });
     assert.equal(writes.find(({ status }) => status === 412).json().sha256, digest(winner));
     assert.deepEqual(await readFile(join(directory, "QUEUE-PC.md")), Buffer.from(winner));
+
+    const jobs = "## Discoveries - tiered by rule, review before applying\n\n### Sample role\nCompany: Sample company\nTier: S\nStatus: new\n";
+    const study = "## Track\r\n\r\n- [ ] Sample reading\r\n";
+    assert.equal((await put("JOBS.md", jobs, {})).status, 428);
+    assert.equal((await put("JOBS.md", jobs, create)).status, 201);
+    assert.equal((await put("STUDY.md", study, create)).status, 201);
+    assert.equal((await put("JOBS.md", jobs, create)).status, 412);
+    assert.equal((await put("STUDY.md", study, create)).status, 412);
+
+    const cookie = { cookie: "qd=sync-test-token" };
+    const snapshot = (await request(handler, { url: "/api/queue", headers: cookie })).json();
+    assert.equal(snapshot.jobs.total, 1);
+    assert.deepEqual(snapshot.jobs.sections.map(({ title }) => title), ["Tier S - apply this week"]);
+    assert.equal(snapshot.jobs.sections[0].jobs[0].title, "Sample role");
+    assert.equal(snapshot.jobs.revision, digest(jobs));
+    assert.equal(snapshot.study.sections[0].tasks[0].text, "Sample reading");
+    assert.equal(snapshot.study.revision, digest(study));
+    const post = (url, body) => request(handler, { method: "POST", url, headers: cookie, body: JSON.stringify(body) });
+    const jobEdit = { title: "Sample role", status: "applied", revision: snapshot.jobs.revision };
+    const studyEdit = { index: 0, done: true, text: "Sample reading", revision: snapshot.study.revision };
+    assert.equal((await post("/api/job-status", jobEdit)).status, 200);
+    assert.equal((await post("/api/study", studyEdit)).status, 200);
+    assert.equal((await post("/api/job-status", { ...jobEdit, status: "pass" })).status, 409);
+    assert.equal((await post("/api/study", { ...studyEdit, done: false })).status, 409);
+    assert.equal((await put("JOBS.md", jobs, match(digest(jobs)))).status, 412);
+    assert.equal((await put("STUDY.md", study, match(digest(study)))).status, 412);
+    const boards = (await read()).json().files;
+    assert.equal(boards["JOBS.md"].content, jobs.replace("Status: new", "Status: applied"));
+    assert.equal(boards["STUDY.md"].content, study.replace("[ ]", "[x]"));
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
