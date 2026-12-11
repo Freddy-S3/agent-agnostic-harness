@@ -47,11 +47,6 @@ const FILES = [
 ];
 const ANSWERS_FILE = "ANSWERS.jsonl";
 const QUEUE_SYNC_ENABLED = process.env.QUEUE_SYNC_ENABLED === "1";
-const queueSync = createQueueSync({
-  directory: QUEUE_DIR,
-  files: [...FILES.map(({ file }) => file), ANSWERS_FILE],
-  atomicRename: renameWithRetry,
-});
 
 // How much of the archive stays expanded. Freddy reads this on a phone and asked for
 // "the last week or so" at a glance; everything older stays reachable behind a disclosure
@@ -65,6 +60,11 @@ const ARCHIVE_RECENT_DAYS = 7;
 // phone, which is where the studying actually happens.
 const STUDY_FILE = "STUDY.md";
 const JOBS_FILE = "JOBS.md";
+const queueSync = createQueueSync({
+  directory: QUEUE_DIR,
+  files: [...FILES.map(({ file }) => file), ANSWERS_FILE, JOBS_FILE, STUDY_FILE],
+  atomicRename: renameWithRetry,
+});
 const JOB_STATUSES = ["new", "interested", "applied", "pass"];
 const SNAPSHOT_FILE = join(QUEUE_DIR, ".queue-snapshot.enc");
 const SNAPSHOT_KEY_FILE = join(QUEUE_DIR, ".queue-snapshot-key");
@@ -511,8 +511,8 @@ function parseStudy(text) {
 async function studySnapshot() {
   const path = join(QUEUE_DIR, STUDY_FILE);
   try {
-    const [text, st] = await Promise.all([readFile(path, "utf8"), stat(path)]);
-    return { file: STUDY_FILE, ...parseStudy(text), mtime: st.mtimeMs, error: null };
+    const [bytes, st] = await Promise.all([readFile(path), stat(path)]);
+    return { file: STUDY_FILE, ...parseStudy(bytes.toString("utf8")), mtime: st.mtimeMs, revision: queueFileHash(bytes), error: null };
   } catch (err) {
     return { file: STUDY_FILE, sections: [], total: 0, done: 0, mtime: 0, error: err.message };
   }
@@ -580,7 +580,7 @@ function normalizeLiveness(value) {
 
 function parseJobs(text) {
   const sections = [];
-  const sectionRe = /^## (Tier .+|Contract - secondary priority)$/gm;
+  const sectionRe = /^## (Tier .+|Contract - secondary priority|Discoveries - tiered by rule, review before applying)$/gm;
   const sectionHeads = [];
   let match;
   while ((match = sectionRe.exec(text))) {
@@ -609,7 +609,7 @@ function parseJobs(text) {
       return {
         title: job.title,
         tier: section.title,
-        tierField: (fieldValue(jobBody, "Tier").match(/^([SABC])/i) || [])[1]?.toUpperCase() || null,
+        tierField: fieldValue(jobBody, "Tier").match(/^([SABC])\b/i)?.[1]?.toUpperCase() || null,
         company: fieldValue(jobBody, "Company"),
         location: fieldValue(jobBody, "Location"),
         salary,
@@ -654,20 +654,19 @@ function parseJobs(text) {
     B: "Tier B - backfill",
     C: "Tier C - pass unless something changes",
   };
-  const byTitle = new Map(sections.map((section) => [section.title, section]));
+  const headingTier = (title) => title.match(/^Tier ([SABC])\b/i)?.[1]?.toUpperCase();
   const tierSection = (letter) => {
-    const existing = sections.find((section) => new RegExp(`^Tier ${letter}\b`, "i").test(section.title));
+    const existing = sections.find((section) => headingTier(section.title) === letter);
     if (existing) return existing;
     const created = { title: TIER_TITLES[letter], jobs: [] };
     sections.push(created);
-    byTitle.set(created.title, created);
     return created;
   };
   for (const section of sections.slice()) {
     const keep = [];
     for (const job of section.jobs) {
       const letter = job.tierField;
-      if (letter && !new RegExp(`^Tier ${letter}\b`, "i").test(section.title)) {
+      if (letter && headingTier(section.title) !== letter) {
         const target = tierSection(letter);
         job.tier = target.title;
         target.jobs.push(job);
@@ -678,7 +677,7 @@ function parseJobs(text) {
     section.jobs = keep;
   }
   for (let i = sections.length - 1; i >= 0; i--) {
-    if (!sections[i].jobs.length && !/^Tier [SABC]/i.test(sections[i].title)) sections.splice(i, 1);
+    if (!sections[i].jobs.length && !headingTier(sections[i].title)) sections.splice(i, 1);
   }
 
   for (const section of sections) {
@@ -694,8 +693,8 @@ function parseJobs(text) {
 
   const tierOrder = { S: 0, A: 1, B: 2, C: 3 };
   sections.sort((a, b) => {
-    const aTier = a.title.match(/^Tier ([SABC])\b/i)?.[1]?.toUpperCase();
-    const bTier = b.title.match(/^Tier ([SABC])\b/i)?.[1]?.toUpperCase();
+    const aTier = headingTier(a.title);
+    const bTier = headingTier(b.title);
     const aOrder = /^Contract - secondary priority$/i.test(a.title) ? 4 : (tierOrder[aTier] ?? 99);
     const bOrder = /^Contract - secondary priority$/i.test(b.title) ? 4 : (tierOrder[bTier] ?? 99);
     return aOrder - bOrder
@@ -715,8 +714,8 @@ function parseJobs(text) {
 async function jobsSnapshot() {
   const path = join(QUEUE_DIR, JOBS_FILE);
   try {
-    const [text, st] = await Promise.all([readFile(path, "utf8"), stat(path)]);
-    return { file: JOBS_FILE, ...parseJobs(text), mtime: st.mtimeMs, error: null };
+    const [bytes, st] = await Promise.all([readFile(path), stat(path)]);
+    return { file: JOBS_FILE, ...parseJobs(bytes.toString("utf8")), mtime: st.mtimeMs, revision: queueFileHash(bytes), error: null };
   } catch (err) {
     return { file: JOBS_FILE, sections: [], total: 0, mtime: 0, error: err.message };
   }
@@ -948,17 +947,16 @@ function applyTick(text, index, done, expected) {
   return { missing: true };
 }
 
-async function writeTick({ index, done, text: expected, mtime }) {
+async function writeTick({ index, done, text: expected, mtime, revision }) {
   const path = join(QUEUE_DIR, STUDY_FILE);
-  const st = await stat(path);
-  if (mtime && st.mtimeMs > Number(mtime) + 1) {
+  const [current, st] = await Promise.all([readFile(path), stat(path)]);
+  if ((mtime && st.mtimeMs > Number(mtime) + 1) || (revision && queueFileHash(current) !== revision)) {
     const e = new Error("STUDY.md changed on disk since this page loaded - reload and retry");
     e.code = 409;
     throw e;
   }
 
-  const current = await readFile(path, "utf8");
-  const out = applyTick(current, index, done, expected);
+  const out = applyTick(current.toString("utf8"), index, done, expected);
   if (out.missing) {
     const e = new Error(`no task at index ${index} in ${STUDY_FILE}`);
     e.code = 404;
@@ -998,7 +996,7 @@ function applyJobStatus(text, title, status) {
   return lines.join(nl);
 }
 
-async function writeJobStatus({ title, status, mtime }) {
+async function writeJobStatus({ title, status, mtime, revision }) {
   if (!JOB_STATUSES.includes(status)) {
     const e = new Error(`status must be one of: ${JOB_STATUSES.join(", ")}`);
     e.code = 400;
@@ -1006,15 +1004,14 @@ async function writeJobStatus({ title, status, mtime }) {
   }
 
   const path = join(QUEUE_DIR, JOBS_FILE);
-  const st = await stat(path);
-  if (mtime && st.mtimeMs > Number(mtime) + 1) {
+  const [current, st] = await Promise.all([readFile(path), stat(path)]);
+  if ((mtime && st.mtimeMs > Number(mtime) + 1) || (revision && queueFileHash(current) !== revision)) {
     const e = new Error(`${JOBS_FILE} changed on disk since this page loaded - reload and retry`);
     e.code = 409;
     throw e;
   }
 
-  const current = await readFile(path, "utf8");
-  const next = applyJobStatus(current, title, status);
+  const next = applyJobStatus(current.toString("utf8"), title, status);
   if (next === null) {
     const e = new Error(`no job titled "${title}" in ${JOBS_FILE}`);
     e.code = 404;
@@ -1484,7 +1481,6 @@ window.addEventListener('hashchange', () => selectPanel(location.hash.slice(1), 
 
 let paused = false;   // stop the 5s repaint from wiping what is being typed
 let mtimes = {};
-let jobsMtime = 0;
 let appliedOpen = false;   // the applied lane starts collapsed and survives the 5s repaint
 
 async function sendAction(file, item, kind, payload, note){
@@ -1517,18 +1513,16 @@ async function send(file, item, answer, note){
   await sendAction(file, item, 'answer', {text: answer.trim()}, note);
 }
 
-let studyMtime = 0;
-
 // Optimistic: the box flips immediately because a checkbox that waits on a round trip feels
 // broken on a phone. A refused write puts it straight back and says why.
-async function tickTask(t, input, note){
+async function tickTask(t, input, note, {mtime, revision}){
   const want = input.checked;
   paused = true;
   note.textContent = '';
   try {
     const r = await fetch('/api/study', {
       method: 'POST', headers: {'content-type':'application/json'},
-      body: JSON.stringify({index: t.index, done: want, text: t.text, mtime: studyMtime})
+      body: JSON.stringify({index: t.index, done: want, text: t.text, mtime, revision})
     });
     const body = await r.json().catch(() => ({}));
     if (!r.ok){
@@ -1556,8 +1550,6 @@ function renderStudy(s){
       + '<p class="empty">No ' + esc(s.file) + ' in the queue directory yet.</p>';
     return;
   }
-  studyMtime = s.mtime;
-
   const head = document.createElement('div');
   head.className = 'study-head';
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
@@ -1582,7 +1574,7 @@ function renderStudy(s){
       const inp = document.createElement('input');
       inp.type = 'checkbox';
       inp.checked = t.done;
-      inp.onchange = () => tickTask(t, inp, note);
+      inp.onchange = () => tickTask(t, inp, note, s);
       const sp = document.createElement('span');
       sp.textContent = t.text;
       lab.append(inp, sp);
@@ -1593,7 +1585,7 @@ function renderStudy(s){
   host.appendChild(note);
 }
 
-async function saveJobStatus(job, status, select, note){
+async function saveJobStatus(job, status, select, note, {mtime, revision}){
   const previous = job.status;
   select.disabled = true;
   note.className = 'said';
@@ -1601,13 +1593,12 @@ async function saveJobStatus(job, status, select, note){
   try {
     const r = await fetch('/api/job-status', {
       method: 'POST', headers: {'content-type': 'application/json'},
-      body: JSON.stringify({title: job.title, status, mtime: jobsMtime})
+      body: JSON.stringify({title: job.title, status, mtime, revision})
     });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || ('failed: ' + r.status));
     job.status = status;
     note.textContent = 'written to JOBS.md';
-    jobsMtime = 0;
     tick();
   } catch (err) {
     select.value = previous;
@@ -1649,7 +1640,6 @@ function renderJobs(s){
     document.getElementById('jobs-summary').textContent = 'unavailable';
     return;
   }
-  jobsMtime = s.mtime;
   const health = [];
   if (s.dead) health.push(s.dead + ' gone');
   if (s.unreachable) health.push(s.unreachable + ' could not be checked');
@@ -1740,7 +1730,7 @@ function renderJobs(s){
         option.selected = status === job.status;
         select.appendChild(option);
       }
-      select.onchange = () => saveJobStatus(job, select.value, select, card.querySelector('.job-note'));
+      select.onchange = () => saveJobStatus(job, select.value, select, card.querySelector('.job-note'), s);
       group.appendChild(card);
     }
     host.appendChild(group);
@@ -2138,22 +2128,22 @@ const handler = async (req, res) => {
       return res.end(JSON.stringify({ error: "direct answers are disabled; submit a signed queue action" }));
     }
     if (req.method === "POST" && req.url === "/api/study") {
-      const { index, done, text, mtime } = JSON.parse((await readBody(req)) || "{}");
+      const { index, done, text, mtime, revision } = JSON.parse((await readBody(req)) || "{}");
       if (!Number.isInteger(index) || index < 0 || typeof done !== "boolean") {
         res.writeHead(400, { "content-type": "application/json" });
         return res.end(JSON.stringify({ error: "index (int) and done (bool) are required" }));
       }
-      await writeTick({ index, done, text, mtime });
+      await queueSync.withWriteLock(STUDY_FILE, () => writeTick({ index, done, text, mtime, revision }));
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ ok: true }));
     }
     if (req.method === "POST" && req.url === "/api/job-status") {
-      const { title, status, mtime } = JSON.parse((await readBody(req)) || "{}");
+      const { title, status, mtime, revision } = JSON.parse((await readBody(req)) || "{}");
       if (!title || !status) {
         res.writeHead(400, { "content-type": "application/json" });
         return res.end(JSON.stringify({ error: "title and status are required" }));
       }
-      await writeJobStatus({ title, status, mtime });
+      await queueSync.withWriteLock(JOBS_FILE, () => writeJobStatus({ title, status, mtime, revision }));
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ ok: true }));
     }
