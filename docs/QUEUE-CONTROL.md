@@ -137,6 +137,27 @@ Before desktop delivery can resume local-only work, the desktop connector must b
 
 Those permissions are intentionally not created by this change.
 
+## Lightsail provisioning and deployment
+
+Prefer a single queue instance when safe.
+The AWS account may have at most two Lightsail queue instances total, including running, stopped, standby, replacement, and restoring instances.
+Use the `queue-relay` name or the `queue-relay-` prefix for every queue instance.
+The preflight also recognizes existing queue `Purpose` tag values that start with `queue-relay-` or equal `private-queue-relay`.
+
+Before creating or restoring any queue instance, run this preflight from the repository root with Python 3 and an authenticated AWS CLI v2:
+
+```bash
+python3 deploy/queue-relay/check-lightsail-capacity.py --account-id 787400111062
+```
+
+Use the same AWS account and credentials for the check and the create request.
+For automation, run the check immediately before each single-instance create request and require its exit status to be zero.
+For console provisioning, proceed to the create request only after the check exits zero.
+Serialize queue instance creation across operators and workflows, and wait for each new instance to appear in Lightsail inventory before running another check.
+Any inventory error or a count of two or more blocks creation.
+A passing preflight confirms capacity only.
+Keep the live relay in service, and verify dependencies and preserve unique data before seeking approval to retire an existing relay.
+
 The reproducible Lightsail path is in [deploy/queue-relay/README.md](../deploy/queue-relay/README.md).
 It stages the authenticated service on loopback before DNS or TLS, uses the Lightsail browser session instead of copying an SSH private key, and leaves only 443 open after activation.
 The private address `queue.alazyengineer.com` still requires that staged authentication check before its DNS and TLS activation steps.
