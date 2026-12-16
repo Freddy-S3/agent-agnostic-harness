@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const queueNames = ["QUEUE-PC.md", "QUEUE-PHONE.md", "ANSWERS.jsonl"];
+const optionalNames = ["JOBS.md", "STUDY.md"];
 const absent = "absent";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -105,7 +106,8 @@ function relayClient(url, token) {
   return {
     async files() {
       const { files } = await (await request()).json();
-      return Object.fromEntries(queueNames.map((name) => {
+      const names = [...queueNames, ...optionalNames.filter((name) => Object.hasOwn(files ?? {}, name))];
+      return Object.fromEntries(names.map((name) => {
         const entry = files?.[name];
         if (entry === null) return [name, { revision: absent }];
         if (typeof entry?.content !== "string" || typeof entry.sha256 !== "string") {
@@ -145,16 +147,22 @@ function actionFor(local, remote, baseline, mode) {
   return "conflict";
 }
 
-async function synchronize(dir, mode, relay) {
+async function synchronize(dir, mode, relay, selection) {
   const statePath = join(dir, ".queue-sync-state.json");
   const stored = await readOptional(statePath);
   const revisions = stored ? JSON.parse(utf8.decode(stored)) : {};
   const remote = await relay.files();
-  const local = Object.fromEntries(await Promise.all(queueNames.map(async (name) => [name, await readLocal(dir, name)])));
-  if (mode === "seed" && queueNames.slice(0, 2).some((name) => local[name].revision === absent)) {
-    throw new Error("Seed requires both real local queue files.");
+  const names = selection ?? Object.keys(remote);
+  const unsupported = names.filter((name) => !Object.hasOwn(remote, name));
+  if (unsupported.length) {
+    throw new Error(`Queue relay does not support syncing ${unsupported.join(", ")}.`);
   }
-  const plans = queueNames.map((name) => ({ name, action: actionFor(local[name], remote[name], revisions[name], mode) }));
+  const local = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readLocal(dir, name)])));
+  const missing = (selection ?? queueNames.slice(0, 2)).filter((name) => local[name].revision === absent);
+  if (mode === "seed" && missing.length) {
+    throw new Error(`Seed requires the real local files: ${missing.join(", ")}.`);
+  }
+  const plans = names.map((name) => ({ name, action: actionFor(local[name], remote[name], revisions[name], mode) }));
   if (mode === "status") {
     for (const { name, action } of plans) console.log(`${name}: ${action}`);
     return;
@@ -186,8 +194,8 @@ async function synchronize(dir, mode, relay) {
   }
 
   const readback = await relay.files();
-  for (const name of queueNames) {
-    if (readback[name].revision !== revisions[name] || (await readLocal(dir, name)).revision !== revisions[name]) {
+  for (const name of names) {
+    if (readback[name]?.revision !== revisions[name] || (await readLocal(dir, name)).revision !== revisions[name]) {
       throw new Error(`${name} changed before verification. Retry sync to compare the latest revisions.`);
     }
     console.log(`${name}: verified${revisions[name] === absent ? " (absent on both)" : ""}`);
@@ -196,17 +204,21 @@ async function synchronize(dir, mode, relay) {
 
 async function main() {
   const { values, positionals } = parseArgs({
-    options: { "queue-dir": { type: "string" } },
+    options: { "queue-dir": { type: "string" }, file: { type: "string", multiple: true } },
     allowPositionals: true,
   });
   if (positionals.length !== 1 || !["seed", "sync", "status"].includes(positionals[0])) {
-    throw new Error("Usage: node tools/queue-sync.mjs <seed|sync|status> [--queue-dir <path>]");
+    throw new Error("Usage: node tools/queue-sync.mjs <seed|sync|status> [--queue-dir <path>] [--file <name>]...");
   }
   const mode = positionals[0];
+  const selection = values.file && [...new Set(values.file)];
+  for (const name of selection ?? []) {
+    if (!queueNames.includes(name) && !optionalNames.includes(name)) throw new Error(`Unsupported queue file: ${name}.`);
+  }
   const relay = relayClient(getApiUrl(), await getToken());
   const dir = await findQueueDir(values["queue-dir"], mode);
   if (mode === "sync") await mkdir(dir, { recursive: true, mode: 0o700 });
-  await withLock(join(dir, ".queue-sync.lock"), () => synchronize(dir, mode, relay));
+  await withLock(join(dir, ".queue-sync.lock"), () => synchronize(dir, mode, relay, selection));
 }
 
 main().catch((error) => {

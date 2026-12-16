@@ -219,6 +219,20 @@ Changing a status does not submit an application; it only records the tracking s
 Fit likelihood is an estimate based on resume overlap and the posting, not a hiring prediction.
 Missing salary or culture data is shown as unverified rather than invented.
 
+## Hosted sync for jobs and reading
+
+The authenticated relay advertises `JOBS.md` and `STUDY.md` alongside the queue files
+in its sync manifest. Both use the same revision checks as the queues, including after
+a job status or reading checkbox is changed in the browser. Older relays still sync
+their original files with the current client.
+
+To seed one board from its real local file, run `node tools/queue-sync.mjs seed --file JOBS.md`
+or select `STUDY.md`. Use `--queue-dir <path>` to select a different local queue directory.
+Seed commits a file only when its hosted counterpart is absent or already matches.
+For later changes, run `node tools/queue-sync.mjs sync --file JOBS.md` with the same
+local directory so the client can compare against the last shared revision. Omit
+`--file` to sync all files advertised by the relay.
+
 ## Safety of the write-back
 
 The queue files are long and hand-written, so every write is guarded:
@@ -230,7 +244,9 @@ The queue files are long and hand-written, so every write is guarded:
 - only the target item's block is rewritten; the rest of the file is passed through
   byte for byte
 
-A study tick is guarded the same way, plus one more check: the page sends the text of the
+A job status or study tick also sends the SHA-256 revision shown in the browser so a change
+by the sync client is detected even if the file modification time is the same.
+A study tick also sends the text of the
 task it thinks it is ticking, and a mismatch returns 409. The index alone would tick
 whatever line happens to sit at that position if the file were reordered between the read
 and the click.
