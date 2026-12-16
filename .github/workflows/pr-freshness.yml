@@ -53,11 +53,7 @@ jobs:
                     owner,
                     repo,
                     issue_number: number,
-                    name: 
-'
-needs-rebase
-'
-,
+                    name: 'needs-rebase',
                   });
                 } catch (labelError) {
                   if (labelError.status !== 404) throw labelError;
