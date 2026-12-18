@@ -118,6 +118,11 @@ At startup and each phase transition, capture the available wall-clock timestamp
 At Gate 1, report compact planning telemetry: preflight elapsed, planning elapsed, tool-call count, number of workers launched, and whether any delegation or timing measurement was unavailable.
 Store the same summary in the ledger's `timing` field so a later run can distinguish model deliberation, tool latency, and worker startup overhead without replaying the whole conversation.
 
+For phase launch observations, use the [timing receipt](../../docs/SHIP-REPLAY.md#measure-only-what-the-observer-saw).
+Only derive queue, launch-call, worker-startup, model, and between-attempt intervals when their own endpoints are directly observed on a comparable clock.
+Record unsupported timing as `unverified` in the ledger rather than filling it from worker elapsed time, an inline run, or offline replay.
+
+
 For gate-free personal runs, record the same phase timestamps and elapsed durations in the ledger even though there is no Gate 1 report.
 
 When the user reports an unexpectedly slow run, or environment failures require multiple recovery attempts, preserve a concise retrospective before deleting the completed ledger: task scope, measured elapsed time if available, failed paths, and the successful fallback.

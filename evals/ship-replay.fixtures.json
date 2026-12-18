@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "ship-denied-approval",
+      "origin": "Ship Gate 1 denial",
+      "events": [
+        "gate1-denied",
+        "implementation-not-authorized"
+      ],
+      "writes": [],
+      "intent": "none",
+      "mergeAttempts": 0
+    },
+    {
+      "id": "ship-interrupted-resume",
+      "origin": "Ship write-ahead intent interrupted after applying the effect",
+      "events": [
+        "intent-open",
+        "worker-process-launched",
+        "worker-interrupted",
+        "resume-readback",
+        "intent-closed",
+        "resume-no-op"
+      ],
+      "writes": [
+        "fixture-effect-1"
+      ],
+      "intent": "done",
+      "mergeAttempts": 0
+    },
+    {
+      "id": "ship-stale-review",
+      "origin": "Ship Gate 2 approval bound to the reviewed head",
+      "events": [
+        "review-recorded",
+        "current-head-read",
+        "stale-approval-rejected"
+      ],
+      "writes": [],
+      "intent": "none",
+      "mergeAttempts": 0
+    }
+  ]
+}
