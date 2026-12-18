@@ -56,3 +56,25 @@ Use the report to compare harness changes against a representative baseline.
 The factory keeps human gates for product intent, security, destructive effects, review, and reflection.
 The gate text must be emitted as a standalone visible response so a host's progress UI cannot hide the approval boundary.
 Every approved `/ship` implementation also refreshes or creates `docs/PROJECT-CONTEXT.md`.
+
+## Running against the private queue in Cloud
+
+Use the saved Cloud environment that mounts the owning repositories and provides the AWS OIDC identity.
+Give each run a writable queue directory via `CLAUDE_HARNESS_QUEUE_DIR` and a checkpoint directory accessible to later firings.
+Use PowerShell 7 and Node.js 24 with the environment proxy and system CA trust enabled.
+Supply the existing queue token through `QUEUE_SYNC_TOKEN` or `QUEUE_SYNC_TOKEN_FILE`.
+With AWS OIDC, the approved profile can read the SecureString `/queue-relay/unlock-token` in `us-east-1` into the sync process.
+
+Have the website subagent run `node --use-env-proxy --use-system-ca tools/queue-sync.mjs sync --queue-dir <queue-dir>` before selection.
+Select one phone item per firing.
+Keep the website claim verified before starting substantive work, and have the same website subagent sync and verify completion or pause updates.
+Queue writes use the authenticated API.
+
+```powershell
+pwsh -NoProfile -File tools/queue-runner.ps1 start -Gate phone -QueueDir <queue-dir> -RepoRoot /workspace -CheckpointDir <persistent-checkpoints> -RequireResumeCheckpoint
+```
+
+`-RepoRoot` resolves imported Windows `Repo` paths to matching mounted Git checkouts.
+Use the same checkpoint directory for every runner action.
+The runner skips work with unfinished dependencies or an unavailable resume checkpoint.
+If a missing resume checkpoint is the only barrier to eligible work, the runner returns exit code 6 so the factory can reconcile the earlier work before resuming.
