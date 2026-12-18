@@ -21,7 +21,8 @@ Use `none` or `not applicable` for fields that do not apply, and include the com
 ## Invocation
 
 ```
-/ship [--plan-mode <auto|fast|standard|deep>] [--plan-within <duration>] <task description>
+/ship [--plan-mode <auto|fast|standard|deep>] [--plan-within <duration>]
+      [--worker-model <model>] [--worker-effort <effort>] [--allow-inline] <task description>
 ```
 
 A human-typed `/ship <task>` selects professional delivery mode: set `mode: delivery` and `director: /ship` before preflight, regardless of the working directory or ordinary personal default.
@@ -36,6 +37,18 @@ Treat the window as a quality-preserving deadline: keep required ticket, securit
 
 An explicit request to run the harness Ship by its `skills/ship/SKILL.md` path has the same delivery-mode semantics as a human-typed `/ship <task>`. For a continuation, load the same file and use the recorded mode, phase, and gate from the ledger.
 When the host exposes another command named `/ship`, select this file explicitly.
+
+### Phase dispatch and model profiles
+
+Load [phase-profiles.json](phase-profiles.json) from the same harness checkout. It defines the six ordered skills, access scope, an inherited orchestrator, and GPT-6 Luna / max for phase workers.
+Only `--worker-model` and `--worker-effort` override the worker defaults. Validate the selected pair against the host's advertised capabilities before launch. On resume, reuse the recorded requested profile unless the user explicitly changes it.
+The orchestrator keeps the model and reasoning effort already selected for the current chat. Do not switch models, silently fork, or re-run an approved gate.
+
+Start a fresh, narrowly scoped phase worker in order: Explore → Plan → Implement → Synthesize → Review → Reflect. Preflight authorization, ledger edits, user-facing gates, claims, integration, publication and final decisions remain orchestrator-owned.
+Use the host's supported model and effort fields when it exposes them (for example, `spawn_agent` with `model`, `reasoning_effort`, and `fork_turns: "none"` where available). Verify the admitted model and effort where the host exposes them. Do not assume a model alias or silently inherit. Record requested profile, observed profile or unverified, and delegated or inline for each phase.
+If delegation or the requested profile is unsupported, disclose which is unavailable and pause only the affected phase. Run it inline sequentially only if the user selected `--allow-inline` or explicitly approves that fallback. Never launch a silently substituted worker or label an inline or unverified run as confirmed delegation.
+Pass only the task, same-checkout phase skill path, compact packet, ledger reference, exact input revision, allowed paths and completion check. Preserve the worker prompt and artifact contract below. Never send the discussion transcript or secrets.
+Only the orchestrator updates the master ledger. Apply the existing write-claim rule to implementation or synthesis writers; review, planning and reflection drafts are read-only. Do not advance until the phase result is validated against its input. Retry the failed phase only, not completed phases. Avoid nested phase recursion; only the orchestrator starts phase workers. Any existing bounded verification lenses or implementation lanes follow the same requested worker profile and wave cap.
 
 ### Resolve phase skills
 
@@ -84,6 +97,7 @@ plan_mode: requested auto | fast | standard | deep; resolved fast | standard | d
 planning_window: none | <duration>
 context: pending | updated
 timing: <phase elapsed times and worker counts>
+phase_profiles: <observed orchestrator if available; requested worker pair, observed or unverified pair and execution mode per phase>
 phase_packet: acceptance | changed paths | risk markers | validation lanes | open questions
 rubber_duck: <planning and review results with input revision, challenge, evidence, and disposition>
 verification_map: none | feature -> entry point -> action -> expected state -> evidence
@@ -151,7 +165,7 @@ Launch independent workers in the same batch; do not wait for one before startin
 - Parallelize only tasks that have no dependency on another task's output and have disjoint write ownership.
 - Run tasks sequentially when they touch the same files, share mutable state, require prior output, or the harness does not expose the agent/runSubagent tool.
 - Wait for every worker in a parallel wave to finish before starting dependent work or Phase 4 synthesis.
-- Unless the user explicitly requests otherwise, let each worker inherit the parent session's selected model.
+- Resolve worker model and effort through the phase dispatch profile above; never imply inherited execution used the requested profile.
 - If the harness cannot perform parallel delegation, state `Parallel delegation unavailable` and continue sequentially; never imply that the work ran in parallel.
 
 **Drop after each phase:**
@@ -168,7 +182,7 @@ Use phase boundaries (Gate 1, Gate 2, conditional Gate 3, or the automatic phase
 - **Handoff / fork** — only when something is actually leaving this session: a fresh chat, a new harness, a colleague, or a paused/side task branched mid-phase. This is the existing gate-reply `fork` behavior above — write/refresh the handoff artifact, then resume with `/ship continue <ticket-id>`.
 - **Subagent delegation** — the remaining work is scoped tightly enough to run unattended (a parallel-wave worker, a focused review or build check). Hand it only its sub-task, the handoff artifact, and the reference file path; take back a compact report. If the delegation is not independent, keep it sequential.
 
-**Orchestration vs. discipline:** `/ship` is user- and model-invocable: a human can start it with the slash command, and the harness starts it automatically for file-changing work. A human-typed command selects delivery mode; an automatic selection inherits the active route. It owns Gate 1, Gate 2, the conditional Gate 3, and the fork wording above. The phases it drives (PLAN, NEWFEATURE/DEBUGGING, CLOSING) are model-invoked reusable disciplines: each can also fire on its own outside `/ship` when a task only needs that one piece. Driving them through `/ship` does not change their own internal judgment — it only means the gates and handoff/fork decisions in this file are `/ship`'s to make, not theirs.
+**Orchestration vs. discipline:** `/ship` is user- and model-invocable: a human can start it with the slash command, and the harness starts it automatically for file-changing work. A human-typed command selects delivery mode; an automatic selection inherits the active route. It owns Gate 1, Gate 2, the conditional Gate 3, and the fork wording above. The six phase skills it drives are model-invoked reusable disciplines: each can also fire on its own outside `/ship` when a task only needs that one piece. Driving them through `/ship` does not change their own internal judgment — it only means the gates and handoff/fork decisions in this file are `/ship`'s to make, not theirs.
 
 ### Scoped Project Context
 
@@ -257,7 +271,7 @@ Every substantial outcome routed through `/ship` includes `/closing` automatical
 The closeout runs in this order:
 
 1. Record verification evidence in the live task ledger.
-2. Run `/closing` to persist stable decisions, refresh the repository handoff, and prepare the coordination summary.
+2. Use the Reflect phase’s Closing draft to persist authorized stable decisions, refresh the repository handoff, and prepare the coordination summary. Retain proposed harness changes until Gate 3 resolves.
 3. Apply the summary to the owning `00 Main - Coordination` chat when the host supports that action; otherwise present it as ready-to-paste text.
 4. Archive the outcome chat only after the durable files and coordination update are complete.
 
@@ -300,36 +314,8 @@ Personal mode skips this preflight and does not initialize Git implicitly.
 
 ### Phase 1-2: Plan (automatic → outputs Gate 1)
 
-Interrogate the premise BEFORE planning, per `instructions/rules/premise-interrogation.md`.
-Planning takes the task's framing as given and optimises inside it, so a premise that is false survives planning intact.
-Name what must be true, say how it was established, run the cheapest check that would falsify it, and name what scope could be dropped.
-If the premise is large or cannot be checked cheaply, route to `/grilling` instead of proceeding on the assumption.
-
-Then apply [Plan](../plan/SKILL.md) with the preflight packet and selected mode.
-Fast mode uses the narrow path described above; Standard and Deep may fan out independent, read-only exploration before the parent synthesizes the plan.
-Use no more than three workers in a wave, start them together, wait for all reports, and keep writes serialized.
-The completion predicate is: affected files and why, observable done condition, reference or an explicit reason none exists, blockers, and an ordered implementation plan appropriate to the selected mode.
-Stop when that predicate is satisfied.
-Surface any blockers as part of the Gate 1 output.
-
-For UI or workflow-visible work, include a compact verification map in the plan: feature, entry point, user action, expected state, and proof artifact.
-Reuse an existing map when one is present; do not replace it with a vague claim that the page or workflow was checked.
-
-Before presenting Gate 1 or handing a personal-mode plan to implementation, run [Ship rubber duck](../ship-rubber-duck/SKILL.md) in planning mode.
-Record its result in the ledger, address requested revisions, and carry any blocker into the existing blocker path.
-This step applies to every planning mode and after resuming an expired planning window.
-
-When a parallel wave runs, show compact status so the user can see the swarm without exposing hidden reasoning:
-
-```
-[parallel] Wave 1 started: ticket | project context | code map
-[parallel] Wave 1 complete: ticket ✓ | project context ✓ | code map ✓
-```
-
-If the host cannot delegate, state `Parallel delegation unavailable` and continue sequentially.
-
-Choose a parallel wave only when the expected wall-time saving exceeds worker startup and merge overhead.
-The default preflight wave may combine independent reads such as ticket retrieval, project-context lookup, code mapping, and baseline validation; branch/worktree writes remain serialized.
+Run [Explore](../ship-explore/SKILL.md), then pass its verified findings to [Plan phase](../ship-plan/SKILL.md).
+Use both results to fill Gate 1; require current planning rubber-duck evidence before proceeding, also in personal mode.
 
 ```
 ════════════════════════════════════════════════
@@ -377,40 +363,9 @@ The Gate 1 block above is a rendering contract: replace every placeholder with t
 
 Require a clear planning rubber-duck result for the current plan before implementation, including on resume and in personal mode.
 Return to Phase 1-2 if the result is missing, stale, or unresolved.
-Load [New Feature](../newfeature/SKILL.md) or [Debugging](../debugging/SKILL.md) based on task type.
 If the professional Gate 1 packet reported `missing - initialization required`, initialize the approved target before any branch/worktree write and record the returned repository root in the phase handoff.
-Implement the plan as dependency-ordered waves:
-1. Keep the default path sequential with one task owner and one active writing agent per worktree.
-2. For an approved parallel wave, launch only independently bounded work, cap the wave at three agents, and give each writer an isolated worktree.
-3. Pass each worker only its specific sub-task, the handoff artifact, and the reference file path.
-4. Wait for all workers in the wave to finish before starting the next wave.
-5. After the wave completes, output one status line per sub-task:
-  `  ✓ <sub-task> → <file> (parallel wave <N>)`
-6. Run sequential sub-tasks in order after their dependencies are complete.
-7. For sequential work, output the existing status format:
-  `  ✓ <sub-task> → <file>`
-
-At each implementation wave, emit one compact start line and one completion line with the worker count.
-For example: `[parallel] Wave 1 started: service | tests` and `[parallel] Wave 1 complete: 2 workers returned`.
-
-For each delegated implementation slice, derive its allowed paths, required inputs, observable completion check, and result artifact from the approved plan.
-Keep slices that share a write path or need another slice's uncommitted output in dependency order. When delegation or worktree isolation is unavailable, run the same slices in order in the owning tree.
-
-Use the Gate 1 plan to form an implementation packet with three optional lanes: the owning implementation slice, disjoint test or fixture work, and documentation or context work.
-Run only lanes with disjoint write ownership and a clear completion predicate; keep shared-file edits and integration wiring with one owner.
-If a worker fails, preserve the completed lanes and retry only the failed or stale lane rather than restarting the whole phase.
-
-After every `proceed`, run the context step once the implementation changes are available and before final synthesis/review, even when no stable context changes are expected.
-The context step reads the settled diff, existing context file if present, and `docs/PROJECT-CONTEXT-TEMPLATE.md` when creating a new file.
-The step may write only `docs/PROJECT-CONTEXT.md`, must preserve existing factual entries and settled decisions, and must not copy chat history or speculative implementation details.
-Use an isolated worktree and claim for the context writer when the host supports it. Otherwise the parent performs the same context step after the main implementation and reports that it ran inline.
-If an isolated worktree cannot see uncommitted implementation changes, pass the settled changed paths and diff as its reference or use the serialized fallback.
-The parent integrates only the returned context-file change after checking it against the settled implementation state.
-Report its status as `  ✓ project context → docs/PROJECT-CONTEXT.md` or `  ↳ project context unavailable → parent will apply the template`.
-
-Do not create a parallel wave merely because tasks are independent.
-Do not run parallel workers that edit the same file or depend on each other's uncommitted changes.
-If a blocking decision arises mid-implementation that was not in Gate 1, follow `instructions/rules/queue-and-persistence.md` under Continue while awaiting input. Pause the affected slice, ask in the active conversation, and continue authorized independent slices when available. Record the paused slice and its next action in the ledger. Apply the answer before resuming that slice.
+Dispatch [Implement phase](../ship-implement/SKILL.md) after recording approval when required.
+After every `proceed`, run the context step through the implementation phase and verify its result before advancing.
 
 ### Factory handoff contract
 
@@ -426,46 +381,16 @@ If a result is invalid, preserve other completed lanes and retry only the invali
 
 ### Phase 4: Synthesize (automatic - no gate)
 
-Before forming the validation packet for a code change, scan the implementation diff for duplicated logic, needless indirection, and avoidable work on the changed path.
-Apply only behavior-preserving fixes within the approved scope. Carry uncertain or broader findings into Evaluate for disposition.
-Form the validation packet from the resulting changed paths, risk markers, and acceptance criteria.
-When a project has a factory manifest, invoke `/replay` for its representative cases and record the JSON report and tested changes in the ledger so Closing can reuse the result.
-Run independent checks in one bounded validation wave when their tools do not share a server, generated output, or mutable fixture: build, lint or static checks, focused tests, and browser or integration checks.
-Keep dependent checks sequential, wait for every lane, and synthesize one evidence record.
-Always retain the required broad check for the project; impact-based selection narrows the first signal but never replaces a required full suite when one exists.
-Reuse an already-running service and installed dependencies when they are known to match the settled worktree instead of restarting them for every lane.
-Fix compilation or test failures automatically without pausing when the correction is mechanical, then rerun only the affected lane before repeating the full validation packet.
-Output one compact line per lane and a final `Validation: ✓` or `Validation: ✗ <error summary>` result.
-
-When changed paths touch HTML, CSS, client-side JavaScript, or another user-facing UI, invoke `/browsertest` even when the project has no existing E2E suite.
-Drive each applicable verification-map row through the running application and capture the proof artifact required by the map.
-Do not call UI verification complete from a build, unit test, or markup inspection alone.
-If no runnable browser path is available, report `Browser verification blocked: <reason>` and leave UI verification incomplete.
-
-When the changed UI has an E2E suite, run the browser validation path:
-
-1. Reuse the application artifact from the validation wave; if no compatible artifact exists, build it once.
-2. If a saved authenticated session and the required target URL env var are both present, run the stable E2E project against the saved session, skipping the interactive setup dependency (e.g. `playwright test --config <config> --project=<project> --no-deps --retries=0`).
-3. If the saved session is missing or expired, report `E2E blocked: interactive re-authentication required` and identify the auth-refresh command as the recovery step. Never write a fake token, copy a token into application storage, or bypass the authenticated assertion.
-4. Treat a passing page-load check plus the authenticated view assertion as the browser validation result. Do not expose token or cookie values in logs.
+Dispatch [Synthesize](../ship-synthesize/SKILL.md) against the settled implementation.
+Record its final revision and validation evidence before sending the review packet.
 
 ---
 
 ### Phase 5: Evaluate (automatic → outputs Gate 2)
 
-Run an **adversarial** review of the complete diff using [Code Review](../codereview/SKILL.md) and hold its findings for synthesis before publishing a verdict.
-`/codereview` owns the reviewer mindset, review checklist, finding labels, Standards and Spec-Fidelity axes, smell baseline, and debugging-change filter.
-`/ship` owns the gate presentation, approval timing, and the post-approval remediation sequence below.
-Make the complete `/codereview` verdict and its findings visible inside Gate 2.
-
-When the change has multiple material risk markers, run up to three independent read-only review lenses in parallel - behavior and spec fidelity, integration and security, and tests and operability - then give their reports to one synthesis owner.
-Do not launch review lenses merely to increase the worker count, and do not let them edit the worktree.
-The synthesis owner must reconcile duplicate findings against the settled diff and required checks before presenting Gate 2.
-Before finalizing the `/codereview` verdict, run [Ship rubber duck](../ship-rubber-duck/SKILL.md) in review mode against the settled diff and validation evidence.
-Record its result in the ledger and reconcile material findings into the existing `/codereview` verdict and remediation path.
-Treat unresolved material findings as review blockers.
-Require a current review rubber-duck result to publish a verdict or leave Evaluate, including after a review rerun or resume.
-Personal mode and the trivial/config-only `skip review` shortcut still require the check.
+Dispatch [Review](../ship-review/SKILL.md) with the exact revision and validation packet.
+Before publishing a verdict or advancing, require a current review rubber-duck result, including after any rerun, resume, personal run, or `skip review`.
+Use the worker’s complete verdict in Gate 2. The orchestrator owns remediation, re-review and the approval boundary.
 Professional `/ship` runs require a live manual hand-test surface at Gate 2 whenever the task has a runnable local UI, service, preview, or other local surface.
 Start that surface in a persistent session before presenting Gate 2.
 Verify its exact address or command and keep it running while Gate 2 waits for the user's `lgtm`, `fork`, `pause`, or other reply.
@@ -502,8 +427,7 @@ Refresh the review rubber-duck result against any changed diff or evidence befor
 
 ### Phase 6: Reflect (automatic → conditionally outputs Gate 3)
 
-Run CLOSING skill, including its project coordination handoff when the outcome worked inside a repository with `AGENTS.md`.
-Draft all proposed harness updates.
+Dispatch [Reflect](../ship-reflect/SKILL.md) to draft the [Closing](../closing/SKILL.md) result, then handle coordination closeout and any proposed updates under Gate 3.
 
 If there are no proposed harness updates, treat Gate 3 as implicitly approved: delete any completed task handoff and finish the session without presenting Gate 3.
 When at least one proposed harness update needs approval, keep the handoff through Gate 3 so `fork` remains resumable.

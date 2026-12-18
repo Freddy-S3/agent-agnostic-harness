@@ -27,6 +27,10 @@ On a host with its own `/ship` command, use this prompt with the path to your ha
 
 To resume on that host, ask it to read the same file and pass `continue <task-id>`. Ship loads its phase skills from the harness copy it started from.
 When you type `/ship` yourself, it selects professional delivery mode with the three human gates and the professional repository preflight.
+`/ship` coordinates six independently invocable skills: `/ship-explore`, `/ship-plan`, `/ship-implement`, `/ship-synthesize`, `/ship-review`, and `/ship-reflect`.
+The [default phase profiles](skills/ship/phase-profiles.json) keep the orchestrator on the current chat’s model and request GPT-6 Luna on Max for each worker.
+Override the model or effort with `/ship --worker-model <model> --worker-effort <effort> <task>`.
+Unsupported delegation pauses the affected phase unless you allow inline execution with `--allow-inline`; unverified delegation is not counted as confirmed. Existing approval gates stay with `/ship`.
 For an ordinary request without a manually typed `/ship`, the harness may select Ship automatically while preserving personal mode and its gate-free posture.
 For example:
 
