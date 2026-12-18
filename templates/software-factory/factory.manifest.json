@@ -38,6 +38,27 @@
         "command": "pwsh -NoProfile -File tools/tests/validate-factory-result.tests.ps1",
         "expectExit": 0,
         "maxDurationMs": 120000
+      },
+      {
+        "id": "ship-denied-approval",
+        "origin": "Offline reference replay of a denied Ship plan",
+        "command": "pwsh -NoProfile -File tools/tests/replay-ship-case.ps1 -CaseId ship-denied-approval",
+        "expectExit": 0,
+        "maxDurationMs": 30000
+      },
+      {
+        "id": "ship-interrupted-resume",
+        "origin": "Offline reference replay of an unresolved intent with an applied effect",
+        "command": "pwsh -NoProfile -File tools/tests/replay-ship-case.ps1 -CaseId ship-interrupted-resume",
+        "expectExit": 0,
+        "maxDurationMs": 30000
+      },
+      {
+        "id": "ship-stale-review",
+        "origin": "Offline completion command with a fake GitHub head change",
+        "command": "pwsh -NoProfile -File tools/tests/replay-ship-case.ps1 -CaseId ship-stale-review",
+        "expectExit": 0,
+        "maxDurationMs": 30000
       }
     ]
   }

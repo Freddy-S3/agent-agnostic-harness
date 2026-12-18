@@ -27,3 +27,7 @@ Read the report even if the evaluator exits nonzero.
 Report passed, failed, and timed-out case counts, elapsed time, and the report path.
 If the evaluator exits before writing a report, report its error.
 Compare results to a prior run only when the cases and measurement conditions are comparable.
+
+For the harness's Ship pilot, see [Ship behavioral replay](../../docs/SHIP-REPLAY.md) for the three frozen cases, offline timing fields, and a separate native smoke/resume procedure.
+An offline reference case can establish its own observed effects and reject broken controls; it cannot establish live dispatch, model selection, or cross-session persistence.
+Keep those results separate when reporting.

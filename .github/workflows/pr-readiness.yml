@@ -53,6 +53,8 @@ jobs:
         run: pwsh -NoProfile -File tools/tests/check-pr-readiness.tests.ps1
       - name: Check Ship contract
         run: pwsh -NoProfile -File tools/tests/check-ship-contract.tests.ps1
+      - name: Check Ship behavioral replay
+        run: pwsh -NoProfile -File tools/tests/check-ship-replay.tests.ps1
       - name: Check research archive coverage
         run: python3 -B skills/research/scripts/test_archive_coverage.py
       - name: Check factory progress contract
