@@ -28,11 +28,16 @@ $implementPhase = [regex]::Match($ship, '(?ms)^### Phase 3: Implement[^\r\n]*\r?
 $reviewPhase = [regex]::Match($ship, '(?ms)^### Phase 5: Evaluate[^\r\n]*\r?\n(.*?)^### Phase 6:').Groups[1].Value
 $duckLink = '\[Ship rubber duck\]\(\.\./ship-rubber-duck/SKILL\.md\)'
 
+$profiles = Get-Content -Raw -LiteralPath (Join-Path $root 'skills/ship/phase-profiles.json') | ConvertFrom-Json
+$planWorker = Get-Content -Raw -LiteralPath (Join-Path $root 'skills/ship-plan/SKILL.md')
+$reviewWorker = Get-Content -Raw -LiteralPath (Join-Path $root 'skills/ship-review/SKILL.md')
+$implementWorker = Get-Content -Raw -LiteralPath (Join-Path $root 'skills/ship-implement/SKILL.md')
+
 Write-Host 'check-ship-contract.tests' -ForegroundColor Cyan
 
 Assert ($ship -match 'An explicit request to run the harness Ship by its `skills/ship/SKILL\.md` path has the same delivery-mode semantics') 'explicit harness file invocation selects delivery mode'
 Assert ($ship -match 'Use native skill loading when it resolves to that file\. Otherwise open the file directly') 'phase execution falls back to the harness file'
-Assert ($implementPhase -match 'Otherwise the parent performs the same context step after the main implementation') 'context capture runs inline without isolation'
+Assert ($implementWorker -match 'Otherwise the parent performs the same context step after the main implementation') 'context capture runs inline without isolation'
 
 
 Assert ($ship -match '## Human-visible gates') 'ship names the human-visible gate contract'
@@ -65,10 +70,28 @@ Assert ($harness -match 'When you type `/ship` yourself.*professional delivery m
 
 Assert ($duck -match '(?ms)\A---\r?\nname: ship-rubber-duck\r?\n.*?^---\s.*^## Planning\r?$.*^## Review\r?$.*^## Result\r?$') 'the portable skill defines planning, review, and a result'
 Assert ($duck -notmatch '(?m)^disable-model-invocation:\s*true') 'the skill remains model-invocable'
-Assert ($planPhase -match "(?s)Then apply \[Plan\]\(\.\./plan/SKILL\.md\).*?Before presenting Gate 1 or handing a personal-mode plan to implementation, run $duckLink in planning mode\..*?GATE 1 - PLAN") 'the settled plan invokes the duck before Gate 1 and personal implementation'
-Assert ($implementPhase -match '(?s)Require a clear planning rubber-duck result for the current plan before implementation, including on resume and in personal mode\..*?Load \[New Feature\]\(\.\./newfeature/SKILL\.md\)') 'implementation checks for a current planning result before loading implementation skills'
-Assert ($reviewPhase -match "(?s)The synthesis owner must reconcile duplicate findings.*?Before finalizing .*? verdict, run $duckLink in review mode against the settled diff and validation evidence\..*?GATE 2 - CODE REVIEW") 'the settled review invokes the duck before the verdict'
-Assert ($reviewPhase -match '(?s)Require a current review rubber-duck result to publish a verdict or leave Evaluate, including after a review rerun or resume\..*?Personal mode and the trivial/config-only .*? shortcut still require the check\..*?GATE 2 - CODE REVIEW') 'review reruns, resumes, and gate-free paths require a current result'
+Assert ($planWorker -match "(?s)Then apply \[Plan\]\(\.\./plan/SKILL\.md\).*?run $duckLink in planning mode" -and $planPhase -match '(?s)\[Plan phase\].*?require current planning rubber-duck evidence.*?GATE 1 - PLAN') 'planning skill and gate require current rubber-duck evidence'
+Assert ($implementPhase -match '(?s)Require a clear planning rubber-duck result.*?Dispatch \[Implement phase\]' -and $implementWorker -match 'Load \[New Feature\]') 'implementation checks current planning before dispatch'
+Assert ($reviewWorker -match "(?s)The synthesis owner must reconcile duplicate findings.*?Before finalizing .*? verdict, run $duckLink in review mode against the settled diff and validation evidence" -and $reviewPhase -match 'Use the worker.s complete verdict in Gate 2') 'settled review and gate use the full verdict and current challenge'
+Assert ($reviewPhase -match '(?s)require a current review rubber-duck result, including after any rerun, resume, personal run, or `skip review`.*?GATE 2 - CODE REVIEW') 'review reruns, resumes, and gate-free paths require a current result'
+
+Assert ($profiles.version -eq 1) 'phase profile schema version is explicit'
+Assert (($profiles.phases.id -join ',') -eq 'explore,plan,implement,synthesize,review,reflect') 'all six phases have an ordered dispatch mapping'
+Assert ($profiles.orchestrator.mode -eq 'inherit-current-session' -and -not $profiles.orchestrator.model) 'orchestrator inherits the selected conversation model'
+Assert ($profiles.worker.model -eq 'gpt-6-luna' -and $profiles.worker.reasoningEffort -eq 'max') 'workers request Luna Max'
+Assert ($ship -match 'spawn_agent.*model.*reasoning_effort' -and $ship -match 'requested profile, observed profile or unverified') 'host model binding is explicit and recorded'
+Assert ($ship -match 'pause only the affected phase.*--allow-inline') 'unsupported exact model never substitutes silently'
+Assert ($ship -match 'The orchestrator keeps the model and reasoning effort already selected for the current chat') 'active turn cannot claim an orchestrator model change'
+Assert ($ship -match 'Only the orchestrator updates the master ledger') 'master ledger has one owner'
+foreach ($phase in $profiles.phases) {
+    $name = 'ship-' + $phase.id
+    $worker = Get-Content -Raw -LiteralPath (Join-Path $root $phase.skill)
+    $expectedAccess = if ($phase.id -in 'implement','synthesize') { 'scoped-write' } else { 'read-only' }
+    Assert (($phase.skill -eq "skills/$name/SKILL.md") -and ($worker -match "(?m)^name: $name\s*$") -and ($worker -match '(?m)^disable-model-invocation: false\s*$')) "$name has a discoverable canonical skill"
+    Assert (($phase.access -eq $expectedAccess) -and ($worker -match 'phase handoff contract') -and ($worker -notmatch ' GATE [123] -')) "$name preserves phase ownership and handoff"
+}
+Assert ($ship -match 'Implement phase' -and $implementPhase -notmatch 'Load \[New Feature\]') 'Ship dispatches instead of repeating implementation'
+Assert ($ship -match 'Dispatch \[Synthesize\]' -and $ship -match 'Dispatch \[Reflect\]') 'synthesis and closing are dispatched explicitly'
 
 if ($script:Failures -gt 0) {
     Write-Host ("check-ship-contract.tests: {0} assertion(s) failed out of {1}" -f $script:Failures, $script:Ran) -ForegroundColor Red

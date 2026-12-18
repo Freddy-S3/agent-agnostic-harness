@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "orchestrator": {
+    "mode": "inherit-current-session"
+  },
+  "worker": {
+    "model": "gpt-6-luna",
+    "reasoningEffort": "max"
+  },
+  "phases": [
+    {
+      "id": "explore",
+      "skill": "skills/ship-explore/SKILL.md",
+      "access": "read-only"
+    },
+    {
+      "id": "plan",
+      "skill": "skills/ship-plan/SKILL.md",
+      "access": "read-only"
+    },
+    {
+      "id": "implement",
+      "skill": "skills/ship-implement/SKILL.md",
+      "access": "scoped-write"
+    },
+    {
+      "id": "synthesize",
+      "skill": "skills/ship-synthesize/SKILL.md",
+      "access": "scoped-write"
+    },
+    {
+      "id": "review",
+      "skill": "skills/ship-review/SKILL.md",
+      "access": "read-only"
+    },
+    {
+      "id": "reflect",
+      "skill": "skills/ship-reflect/SKILL.md",
+      "access": "read-only"
+    }
+  ]
+}
