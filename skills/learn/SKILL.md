@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Review real friction from queue logs, the tracker archive, and PR activity across every repo the harness has touched, then apply grounded, evidence-cited refinements to the harness's own skills. Use when Faruk wants the harness to self-improve from what actually happened, or asks to run or invoke /learn.
+description: Review real friction from queue logs, the tracker archive, and PR activity across every repo the harness has touched, then apply grounded, evidence-cited refinements to the harness's own skills. Use when Faruk wants the harness to self-improve from what actually happened, or asks to run or invoke /learn. Use --audit for one evidence-backed proposal without applying changes.
 user-invocable: true
 ---
 
@@ -8,7 +8,18 @@ user-invocable: true
 
 The harness's own self-improvement loop. Everything else in this repo does work for Faruk; this skill turns what happened while doing that work into edits to the harness itself.
 
-The one rule that matters more than any process step below: a finding without a citable piece of evidence is not a finding. "Could be better" observations get discarded, not written down as if they were something else. Faruk cares specifically about not being able to claim a self-improvement capability that doesn't actually work — this skill only counts as functioning on a run where it reads real input and produces a real, cited diff.
+The one rule that matters more than any process step below: a finding without a citable piece of evidence is not a finding. "Could be better" observations get discarded, not written down as if they were something else. Faruk cares specifically about not being able to claim a self-improvement capability that doesn't actually work: an apply run only counts when it reads real input and produces a real, cited diff. An audit may end with a cited proposal or no finding.
+
+## Scoped audit (`--audit <evidence-ref>`)
+
+Run this branch for a proposal-only audit of one real failure. Stop here after the audit; the broader Inputs and edit workflow below do not apply.
+
+1. Resolve one authorized incident or explicit observed failure. Record its source, revision or time, affected workflow, and observable symptom. Cite the narrowest durable reference and omit unrelated, sensitive, or raw private traces. A hypothetical failure is a test idea, not an incident.
+2. Freeze one reference case before considering a change: source and provenance, minimal synthetic input or authorized artifact, exact entry point, and what observable result would fail or pass. Keep expected results outside the candidate's write scope. When possible, prove the check rejects a deliberately wrong variant, as the [Ship replay pilot](../../docs/SHIP-REPLAY.md) does for each case. Label synthetic fixtures and negative controls separately from the real observation.
+3. Replay the before and proposed after on separate safe snapshots using the same case, acceptance rule, host/tool conditions, inputs, and limits. Cite both revisions and reports. Count failed, timed-out, and missing cases separately, and compare timing only when measured with matching conditions. If either side is unavailable or not comparable, say so and do not claim improvement.
+4. Propose the smallest scoped change that addresses the evidence. Include the one failure, input and check, before/after result, proposal, and limits. If the evidence does not warrant a change, say so. Do not edit shared skills, change settings, publish, or auto-apply a proposal under `--audit`.
+
+Reference audit: [PR #123](https://github.com/Freddy-S3/agent-agnostic-harness/pull/123) documents the timeout failure, distinct from the synthetic `child-timeout` regression in [`evaluate-factory.tests.ps1`](../../tools/tests/evaluate-factory.tests.ps1). A matched Windows replay on 2026-12-18 with a 3,500 ms case limit observed the child start and a timeout report on both revisions: parent `ac931a4` took 10,570 ms (fails the fixed under-7,000 ms check); patched `a6a2492` took 3,599 ms (passes). The narrow fix bounded output collection with the command deadline. This is evidence for the one fixture, not a general speed result.
 
 ## Inputs
 
