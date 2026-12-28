@@ -282,3 +282,17 @@ The native harness is self-contained; its commands rely only on native skills an
 - Keep each skill focused on one discipline.
   Merge overlapping skills instead of adding duplicate rules in multiple places.
 - When updating a skill or instruction, use `/writing-for-agents` and validate both its mechanics and its actual behavior.
+
+## Portfolio-Website Codex Cloud
+
+Use the mounted harness checkout as the source of rules and skills.
+Run the installer in the Cloud environment setup chat before saving it for future chats.
+
+```bash
+bash /workspace/agent-agnostic-harness/tools/install-codex-cloud-harness.sh
+```
+
+The installer writes the rulebook to the active Codex profile and links skills into the user-level discovery directory.
+It also creates compatibility links so the existing repository paths resolve.
+It leaves an unrelated rulebook or a conflicting link intact and reports the conflict.
+After publication, open a fresh Portfolio-Website Cloud chat and check that Codex discovers the harness skills, loads the voice rule, and can run a read-only AWS identity check with the configured profile.
