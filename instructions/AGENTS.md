@@ -60,7 +60,7 @@ When personal-mode work turns out to be high-stakes or genuinely irreversible, s
 
 - In delivery mode, prefer quality, simplicity, robustness, scalability, and long-term maintainability over development cost.
 - In personal mode, prefer simplicity and speed: ship the direct version, skip abstraction and hardening until a second caller or a real failure demands it.
-- In every personal-mode conversation, carry out in-scope suggestions and routine fixes yourself using the information already available. Ask only when Faruk must act, supply an essential decision or access, or authorize a consequential change.
+- In personal chats, act on routine fixes and in-scope suggestions. Ask only for needed action, access, decisions, or approval. System-wide requests include local, Cloud, and account settings. Verify each.
 - When a direct personal-mode request is paired with "can you do it all?" or "handle it end to end," execute every reversible in-scope step automatically, including archiving dirty state before resets, pulling latest, restarting local services, and opening review PRs; surface only the remaining human judgment after the local work is complete.
 
 ## Ledger, Routing, and Portability
