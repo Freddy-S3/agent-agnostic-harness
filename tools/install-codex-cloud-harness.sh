@@ -9,34 +9,45 @@ repo_dir=${CLOUD_HARNESS_REPO_DIR:-"$HOME/Repo"}
 source_rules=$harness/instructions/AGENTS.md
 rulebook=$codex_dir/AGENTS.md
 
-ensure_link() {
+check_link() {
   local source=$1 destination=$2
   if [[ -e $destination || -L $destination ]]; then
     if [[ $(realpath "$destination") != "$(realpath "$source")" ]]; then
       printf 'Harness setup: existing path has a different target: %s\n' "$destination" >&2
       return 1
     fi
-  else
-    ln -s -- "$source" "$destination"
   fi
 }
 
 test -s "$source_rules"
-if [[ -e $rulebook ]] && ! cmp -s -- "$source_rules" "$rulebook" &&
-   ! grep -Fxq "# Freddy's Agent Instructions" "$rulebook"; then
+if [[ -L $rulebook ]] || { [[ -e $rulebook ]] &&
+   ! cmp -s -- "$source_rules" "$rulebook" &&
+   ! grep -Fxq "# Freddy's Agent Instructions" "$rulebook"; }; then
   printf 'Harness setup: existing Codex rulebook is not managed by this harness: %s\n' "$rulebook" >&2
   exit 1
 fi
 
-mkdir -p -- "$codex_dir" "$skills_dir" "$repo_dir"
 workspace=$(dirname -- "$harness")
-ensure_link "$harness" "$repo_dir/agent-agnostic-harness"
+sources=("$harness")
+destinations=("$repo_dir/agent-agnostic-harness")
 if [[ -d $workspace/Portfolio-Website ]]; then
-  ensure_link "$workspace/Portfolio-Website" "$repo_dir/Portfolio-Website"
+  sources+=("$workspace/Portfolio-Website")
+  destinations+=("$repo_dir/Portfolio-Website")
 fi
 for source in "$harness"/skills/*; do
   [[ -s $source/SKILL.md ]] || continue
-  ensure_link "$source" "$skills_dir/${source##*/}"
+  sources+=("$source")
+  destinations+=("$skills_dir/${source##*/}")
+done
+
+# Detect existing conflicts before creating any links.
+for i in "${!sources[@]}"; do
+  check_link "${sources[i]}" "${destinations[i]}"
+done
+mkdir -p -- "$codex_dir" "$skills_dir" "$repo_dir"
+for i in "${!sources[@]}"; do
+  destination=${destinations[i]}
+  [[ -e $destination || -L $destination ]] || ln -s -- "${sources[i]}" "$destination"
 done
 
 if ! cmp -s -- "$source_rules" "$rulebook"; then
