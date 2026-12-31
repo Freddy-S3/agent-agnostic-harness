@@ -158,7 +158,7 @@ When a run is interactive, render the per-run report as clickable cards per `ins
 
 A single Claude Code session cannot wait out a usage-limit reset by itself — there is no in-session timer for that. Resumption is external:
 
-- If the host supports scheduled tasks, keep one low-frequency `queue-runner` automation for the phone queue, such as every six hours. Its first action is the deterministic `queue-runner.ps1 start` check; when there is no actionable item it exits without starting model work. Each firing is a fresh session that resumes the checkpointed `in-progress` item, and each firing owns at most one item. Check for an existing `queue-runner` task before creating a duplicate. Do not create one schedule per usage reset or a set of token-polling schedules. PC items stay manual because they may need Faruk at the desk.
+- Apply the [proactive workflow rule](../../instructions/rules/proactive-workflows.md) before proposing or configuring a phone-queue schedule. Look for an existing job first. When authorized for a host with access to the real queue, use one low-frequency `queue-runner` job. Its first action is the deterministic `queue-runner.ps1 start` check. When the queue has no actionable item, exit before model work. Each fresh firing owns at most one item and can resume a checkpointed item. PC items stay manual because they may need Faruk at the desk.
 - Absent a scheduled task, resumption happens the next time Faruk (or anything) invokes `/queue` manually — nothing is lost, the queue file is the durable state.
 
 Never try to sleep or poll inside one run waiting for a reset; end the run and let the next invocation do the waiting.

@@ -13,6 +13,8 @@ Never ask the user to invoke a sub-skill manually.
 
 ## Gate presentation contract
 
+Direct Ship also loads the [proactive workflow rule](../../instructions/rules/proactive-workflows.md) when triggered. Carry any recurrence candidate and its authority boundary into the handoff. Existing gates govern implementation and external effects.
+
 Render the complete gate in the user-visible reply.
 Fill the gate template with the concrete task state, evidence, findings, and decisions for the current run; do not replace it with a short summary or a one-line request for the gate keyword.
 A concise summary may precede or follow the full gate, but the full gate is mandatory.

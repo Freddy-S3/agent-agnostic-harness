@@ -31,6 +31,8 @@ Before exploring, do two things in parallel:
 
 ## Phase 1: Orient
 
+For substantial work, apply the [proactive workflow rule](../../instructions/rules/proactive-workflows.md). Specify the outcome, source of truth, authorization boundary, and proof. If a consequential constraint could change the result, verify it from the existing evidence or bring the material decision to the owner.
+
 When the selected mode is **auto**, choose the smallest mode below that preserves correctness.
 When the caller explicitly selected Fast, Standard, or Deep, honor that selection unless new evidence makes it unsafe, then promote to the next mode and explain why.
 

@@ -84,6 +84,8 @@ Keep it under 20 lines total. This is a context stash, not a narrative.
 
 ## Step 2: Permanent Knowledge Capture
 
+Apply the [proactive workflow rule](../../instructions/rules/proactive-workflows.md) to distinguish a missing input, a missing check, and a reusable preference. Preserve one scoped lesson when justified. If a recurring opportunity survived the checks, put a single specific proposal in the handoff and leave the job creation decision with the user.
+
 Scan the full conversation, including any earlier `/ship` loops in the same session, for:
 1. **Corrections** - the user corrected your approach, code style, or architecture.
 These are the highest-signal items. The user is telling you what "right" looks like.
