@@ -59,6 +59,7 @@ Use the actual local queue directory and never seed from example files.
 
 `tools/queue-runner.ps1` is the deterministic boundary around the model-driven workflow.
 
+- For a Cloud firing, use the private queue setup in `docs/SOFTWARE-FACTORY.md`, including the mounted repo root, guarded checkpoint resume, and verified website claim.
 - Run `pwsh -NoProfile -File tools/queue-runner.ps1 start -Gate auto` before work begins.
   It reads both queues, resumes the highest-impact `in-progress` item before considering `pending`, preserves phone-before-PC order for `auto`, and claims exactly one item.
 - An actionable item has exactly one `Repo:` line resolving to an existing Git repository.

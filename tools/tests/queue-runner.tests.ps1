@@ -29,6 +29,7 @@ function Assert-Eq($actual, $expected, $label) {
 $testRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $runner = Join-Path $testRoot 'tools\queue-runner.ps1'
 $repo = (Resolve-Path $testRoot).Path
+$powerShell = (Get-Process -Id $PID).Path
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ("queue-runner-tests-" + [guid]::NewGuid().ToString('n'))
 $queueDir = Join-Path $root 'queue'
 New-Item -ItemType Directory -Force -Path $queueDir | Out-Null
@@ -40,7 +41,7 @@ function Invoke-Runner([string[]]$Arguments) {
         $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner) + @($Arguments | ForEach-Object {
             if ($_ -match '\s') { "`"$_`"" } else { $_ }
         })
-        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argv -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+        $p = Start-Process -FilePath $powerShell -ArgumentList $argv -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
         return [pscustomobject]@{
             Code = $p.ExitCode
             Output = (Get-Content -Raw -ErrorAction SilentlyContinue $out)
@@ -115,6 +116,31 @@ $r = Invoke-Runner @('start', '-QueueDir', $queueDir, '-Gate', 'phone')
 Assert-Eq $r.Code 3 'an ambiguous repository route is refused'
 Assert ($r.Output -match 'owning repository') 'route failure explains the contract'
 Assert ((Get-Content -Raw (Join-Path $queueDir 'QUEUE-PHONE.md')) -match '(?m)^Status: pending\s*$') 'invalid route is not marked in-progress'
+
+# --- Cloud mounting and guarded resumes -------------------------------------
+$mountedRoot = Split-Path -Parent $repo
+$mountedName = Split-Path -Leaf $repo
+$checkpointDir = Join-Path $root 'checkpoints'
+Write-Queues (('## Cloud candidate', 'Status: pending', "Repo: C:/Users/Example/Repo/$mountedName", '') -join "`n")
+$cloud = Json (Invoke-Runner @('start', '-QueueDir', $queueDir, '-RepoRoot', $mountedRoot, '-CheckpointDir', $checkpointDir, '-Gate', 'phone', '-RequireResumeCheckpoint'))
+Assert-Eq $cloud.repo $repo 'an imported Windows repository maps to the configured mounted checkout'
+Assert-Eq (Split-Path -Parent $cloud.checkpoint) $checkpointDir 'an explicit checkpoint location is honored'
+Remove-Item -LiteralPath $cloud.checkpoint
+$before = Get-Content -Raw (Join-Path $queueDir 'QUEUE-PHONE.md')
+$missing = Invoke-Runner @('start', '-QueueDir', $queueDir, '-RepoRoot', $mountedRoot, '-CheckpointDir', $checkpointDir, '-Gate', 'phone', '-RequireResumeCheckpoint')
+Assert-Eq $missing.Code 6 'Cloud resume requires the original checkpoint when requested'
+Assert-Eq (Get-Content -Raw (Join-Path $queueDir 'QUEUE-PHONE.md')) $before 'guarded resume leaves the queue entry intact'
+
+Write-Queues ((
+    '## Held resume', 'Status: in-progress', 'Run: sf-missing', "Repo: $mountedName", '',
+    '## Blocked dependency', 'Status: blocked', "Repo: $mountedName", '',
+    '## Waiting for dependency', 'Status: pending', "Repo: $mountedName", 'Depends on: Blocked dependency', '',
+    '## Available work', 'Status: pending', "Repo: $mountedName", ''
+) -join "`n")
+$available = Json (Invoke-Runner @('start', '-QueueDir', $queueDir, '-RepoRoot', $mountedRoot, '-CheckpointDir', $checkpointDir, '-Gate', 'phone', '-RequireResumeCheckpoint'))
+Assert-Eq $available.item 'Available work' 'missing checkpoint and unresolved prerequisites leave other work selectable'
+Assert ($available.claim -match '^[0-9a-f]{32}$') 'the runner returns a distinct website claim'
+Assert ((Get-Content -Raw (Join-Path $queueDir 'QUEUE-PHONE.md')) -match "(?m)^Claim: $($available.claim)\s*$") 'the returned claim matches the queue file'
 
 # --- 5. no actionable item is a quiet stop -------------------------------------------
 Write-Queues "# Queue`n`n## External work`nStatus: pending`nRepo: none`n"

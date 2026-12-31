@@ -12,7 +12,8 @@
 
 .NOTES
   Exit codes: 0 success, 2 no actionable item, 3 invalid route, 4 usage, 5 queue CAS
-  conflict. Queue mutations go through tools/queue-cas.ps1.
+  conflict, 6 missing checkpoint on a guarded resume. Queue mutations go through
+  tools/queue-cas.ps1.
 #>
 [CmdletBinding()]
 param(
@@ -24,6 +25,9 @@ param(
     [string]$Gate = 'auto',
 
     [string]$QueueDir,
+    [string]$RepoRoot,
+    [string]$CheckpointDir,
+    [switch]$RequireResumeCheckpoint,
     [string]$Item,
     [string]$RunId,
     [string]$Phase,
@@ -46,9 +50,11 @@ $EXIT_NO_ITEM = 2
 $EXIT_ROUTE = 3
 $EXIT_USAGE = 4
 $EXIT_CONFLICT = 5
+$EXIT_CHECKPOINT = 6
 
 $runnerRoot = Split-Path -Parent $PSScriptRoot
 $casTool = Join-Path $runnerRoot 'tools\queue-cas.ps1'
+$powerShell = (Get-Process -Id $PID).Path
 
 function Fail-Usage([string]$message) {
     [Console]::Error.WriteLine($message)
@@ -58,7 +64,7 @@ function Fail-Usage([string]$message) {
 function Resolve-QueueDirectory {
     if ($QueueDir) { return (Resolve-Path -LiteralPath $QueueDir -ErrorAction Stop).Path }
     if ($env:CLAUDE_HARNESS_QUEUE_DIR) { return (Resolve-Path -LiteralPath $env:CLAUDE_HARNESS_QUEUE_DIR -ErrorAction Stop).Path }
-    $default = Join-Path $env:USERPROFILE '.claude-harness\queue'
+    $default = Join-Path $HOME '.claude-harness\queue'
     if (Test-Path -LiteralPath $default) { return (Resolve-Path -LiteralPath $default).Path }
     $local = Join-Path $runnerRoot 'queue'
     if ((Test-Path (Join-Path $local 'QUEUE-PC.md')) -or (Test-Path (Join-Path $local 'QUEUE-PHONE.md'))) {
@@ -124,16 +130,32 @@ function Resolve-Repo([object]$QueueItem) {
         return [pscustomobject]@{ Valid = $false; Reason = "queue item '$($QueueItem.Title)' does not name one owning Git repository" }
     }
     $candidate = $value
-    if (-not [System.IO.Path]::IsPathRooted($candidate)) {
-        $candidate = Join-Path (Join-Path $env:USERPROFILE 'Repo') $candidate
+    if ($RepoRoot) {
+        # An imported Windows route names the matching checkout under the configured
+        # Cloud checkout root. Only map a single project beneath the user's Repo.
+        if ($value -match '^[A-Za-z]:[/\\]Users[/\\][^/\\]+[/\\]Repo[/\\]([^/\\]+)[/\\]?$') {
+            $candidate = Join-Path $RepoRoot $Matches[1]
+        }
+        elseif (-not [System.IO.Path]::IsPathRooted($value)) {
+            if ($value -notmatch '^[A-Za-z0-9_][A-Za-z0-9_. -]*$') {
+                return [pscustomobject]@{ Valid = $false; Reason = "owning repository '$value' does not name one mounted project" }
+            }
+            $candidate = Join-Path $RepoRoot $value
+        }
+    }
+    elseif (-not [System.IO.Path]::IsPathRooted($candidate)) {
+        $candidate = Join-Path (Join-Path $HOME 'Repo') $candidate
     }
     if (-not (Test-Path -LiteralPath $candidate -PathType Container)) {
         return [pscustomobject]@{ Valid = $false; Reason = "owning repository '$value' does not exist at '$candidate'" }
     }
     $full = (Resolve-Path -LiteralPath $candidate).Path
-    & git -C $full rev-parse --git-dir *> $null
+    $root = & git -C $full rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0) {
         return [pscustomobject]@{ Valid = $false; Reason = "owning route '$full' is not a Git repository" }
+    }
+    if ($RepoRoot -and (Resolve-Path -LiteralPath $root).Path -ne $full) {
+        return [pscustomobject]@{ Valid = $false; Reason = "owning route '$full' is not a Git checkout root" }
     }
     return [pscustomobject]@{ Valid = $true; Path = $full }
 }
@@ -154,16 +176,35 @@ function Get-Impact([object]$QueueItem, [object[]]$AllItems) {
     return $seen.Count
 }
 
-function Select-QueueItem([object[]]$AllItems) {
+function Test-Dependencies([object]$QueueItem, [object[]]$AllItems) {
+    foreach ($title in $QueueItem.DependsOn) {
+        $matches = @($AllItems | Where-Object { $_.Title -eq $title })
+        if ($matches.Count -ne 1 -or $matches[0].Status -ne 'done') { return $false }
+    }
+    return $true
+}
+
+function Test-ResumeCheckpoint([object]$QueueItem, [string]$Directory) {
+    if (-not $RequireResumeCheckpoint -or $QueueItem.Status -ne 'in-progress') { return $true }
+    return $QueueItem.RunId -match '^[A-Za-z0-9][A-Za-z0-9._-]*$' -and
+        (Test-Path -LiteralPath (Get-CheckpointPath $Directory $QueueItem.RunId))
+}
+
+function Select-QueueItem([object[]]$AllItems, [string]$Directory, [switch]$IncludeMissingCheckpoint) {
     $gates = if ($Gate -eq 'auto') { @('phone', 'pc') } else { @($Gate) }
     foreach ($g in $gates) {
+        $ready = @($AllItems | Where-Object {
+            $_.Gate -eq $g -and @('pending', 'in-progress') -contains $_.Status -and
+            (Test-Dependencies $_ $AllItems) -and
+            ($IncludeMissingCheckpoint -or (Test-ResumeCheckpoint $_ $Directory))
+        })
         if ($Item) {
-            $selected = @($AllItems | Where-Object { $_.Gate -eq $g -and $_.Title -eq $Item -and @('pending', 'in-progress') -contains $_.Status })[0]
+            $selected = @($ready | Where-Object { $_.Title -eq $Item })[0]
             if ($selected) { return $selected }
             continue
         }
-        $inProgress = @($AllItems | Where-Object { $_.Gate -eq $g -and $_.Status -eq 'in-progress' })
-        $pending = @($AllItems | Where-Object { $_.Gate -eq $g -and $_.Status -eq 'pending' })
+        $inProgress = @($ready | Where-Object { $_.Status -eq 'in-progress' })
+        $pending = @($ready | Where-Object { $_.Status -eq 'pending' })
         $pool = if ($inProgress.Count -gt 0) { $inProgress } else { $pending }
         if ($pool.Count -eq 0) { continue }
         $ranked = @($pool | ForEach-Object {
@@ -176,7 +217,7 @@ function Select-QueueItem([object[]]$AllItems) {
 
 function Invoke-Cas([string]$ActionName, [string]$Path, [string]$Expected, [string]$ContentPath) {
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $casTool, $ActionName, '-Path', $Path, '-Expect', $Expected, '-ContentPath', $ContentPath)
-    $output = & powershell.exe @args 2>&1
+    $output = & $powerShell @args 2>&1
     $code = $LASTEXITCODE
     if ($code -ne 0) {
         if ($code -eq $EXIT_CONFLICT) { return [pscustomobject]@{ Code = $EXIT_CONFLICT; Output = ($output -join ' ') } }
@@ -186,7 +227,7 @@ function Invoke-Cas([string]$ActionName, [string]$Path, [string]$Expected, [stri
 }
 
 function Get-CasFingerprint([string]$Path) {
-    $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $casTool fingerprint -Path $Path 2>&1
+    $output = & $powerShell -NoProfile -ExecutionPolicy Bypass -File $casTool fingerprint -Path $Path 2>&1
     if ($LASTEXITCODE -ne 0) { throw (($output -join ' ').Trim()) }
     return ($output -join '').Trim()
 }
@@ -221,7 +262,9 @@ function Set-StateValue($State, [string]$Name, $Value) {
 }
 
 function Get-CheckpointPath([string]$Directory, [string]$Id) {
-    return (Join-Path $Directory (Join-Path '.software-factory\checkpoints' ($Id + '.json')))
+    if ($Id -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { Fail-Usage 'Invalid factory run ID.' }
+    $root = if ($CheckpointDir) { $CheckpointDir } else { Join-Path $Directory '.software-factory\checkpoints' }
+    return (Join-Path $root ($Id + '.json'))
 }
 
 function Find-Item([string]$Directory, [string]$Title, [string]$Id) {
@@ -329,8 +372,15 @@ function Save-State($Path, $State) {
 $queueDirectory = Resolve-QueueDirectory
 if ($Action -eq 'start') {
     $all = Get-QueueItems $queueDirectory
-    $selected = Select-QueueItem $all
+    $selected = Select-QueueItem $all $queueDirectory
     if (-not $selected) {
+        if ($RequireResumeCheckpoint) {
+            $held = Select-QueueItem $all $queueDirectory -IncludeMissingCheckpoint
+            if ($held) {
+                [pscustomobject]@{ status = 'missing-checkpoint'; item = $held.Title; runId = $held.RunId; reason = 'Restore the existing factory checkpoint before resuming.' } | ConvertTo-Json -Compress
+                exit $EXIT_CHECKPOINT
+            }
+        }
         Write-Output '{"status":"idle","reason":"no actionable queue item"}'
         exit $EXIT_NO_ITEM
     }
@@ -375,11 +425,14 @@ if ($Action -eq 'start') {
     Set-StateValue $state 'repo' $route.Path
     Set-StateValue $state 'phase' $phaseValue
     Set-StateValue $state 'nextAction' $nextValue
+    $claim = [guid]::NewGuid().ToString('n')
+    Set-StateValue $state 'claim' $claim
     Save-State $checkpointPath $state
     $change = {
         param($block)
         Set-Field $block 'Status' 'in-progress'
         Set-Field $block 'Run' $run
+        Set-Field $block 'Claim' $claim
         Set-Field $block 'Route' $route.Path
         Set-Field $block 'Checkpoint' $checkpointPath
         Set-Field $block 'Phase' $phaseValue
@@ -392,7 +445,7 @@ if ($Action -eq 'start') {
         Write-Output $result.Output
         exit $EXIT_CONFLICT
     }
-    [pscustomobject]@{ status = 'active'; item = $selected.Title; gate = $selected.Gate; repo = $route.Path; runId = $run; checkpoint = $checkpointPath; phase = $phaseValue; nextAction = $nextValue } | ConvertTo-Json -Compress
+    [pscustomobject]@{ status = 'active'; item = $selected.Title; gate = $selected.Gate; repo = $route.Path; runId = $run; claim = $claim; checkpoint = $checkpointPath; phase = $phaseValue; nextAction = $nextValue } | ConvertTo-Json -Compress
     exit 0
 }
 

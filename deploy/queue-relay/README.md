@@ -8,19 +8,16 @@ The host firewall and Lightsail firewall both leave SSH and HTTP closed.
 
 ## 1. Prepare the release
 
-Push the branch containing this directory so the relay can fetch the exact source over HTTPS:
-
-```bash
-git push -u origin codex/private-queue-portal
-```
-
 Use the Lightsail browser-based SSH session from the AWS console to run the following on the relay.
 This path does not create or copy an SSH private key.
+Set `RELEASE_SHA` to the verified full Git commit ID before staging.
+Keep inbound TCP 80 closed on the Lightsail firewall throughout the deployment.
 
 ```bash
 sudo mkdir -p /opt/queue-relay
-sudo git clone --depth 1 --branch codex/private-queue-portal \
+sudo git clone --no-checkout \
   https://github.com/Freddy-S3/agent-agnostic-harness.git /opt/queue-relay/release
+sudo git -C /opt/queue-relay/release checkout --detach "${RELEASE_SHA:?Set RELEASE_SHA first}"
 sudo bash /opt/queue-relay/release/deploy/queue-relay/bootstrap.sh stage
 ```
 
@@ -50,15 +47,21 @@ The two existing Amplify records are unrelated and must not be changed.
 
 ## 3. Activate TLS and the public private portal
 
-After the A record resolves to `34.233.45.105`, run the activation stage from the same browser session:
+After the A record resolves to `34.233.45.105`, allow public TCP 443 in the Lightsail firewall and run activation from the same browser session.
+The relay uses IPv4 for the TLS-ALPN challenge, so publish the A record for this bootstrap.
 
 ```bash
+getent ahostsv4 queue.alazyengineer.com
 sudo QUEUE_DOMAIN=queue.alazyengineer.com \
   bash /opt/queue-relay/release/deploy/queue-relay/bootstrap.sh activate
 ```
 
-Certbot uses TLS-ALPN on 443, so HTTP never needs to be opened.
-The script installs the certificate, configures Nginx, enables only 443 in UFW, and verifies that the HTTPS endpoint still returns 401 before unlock.
+On a fresh host, `uacme` and `ualpn` obtain a Let's Encrypt certificate through TLS-ALPN on port 443.
+Set `CERTBOT_EMAIL` when invoking activation if the first ACME account registration should include an address.
+The script configures Nginx and UFW, verifies the unauthenticated HTTPS response is 401, and installs a daily renewal timer for certificates it manages.
+The timer checks the certificate daily and temporarily gives port 443 to the challenge listener when the certificate has 30 days or less left.
+It starts Nginx again after issuance or a failed challenge.
+An existing valid, externally managed certificate and key under `/etc/letsencrypt/live/$QUEUE_DOMAIN` keep their original paths and renewal configuration.
 
 Verify from the local workstation:
 
@@ -68,6 +71,7 @@ curl.exe -I https://queue.alazyengineer.com/
 ```
 
 The expected public state is one open TCP range: 443.
+For a relay-managed certificate, verify `systemctl list-timers queue-relay-tls-renew.timer` from the host management session.
 The first browser visit shows the unlock form; use the token from the protected env file through the console session, then let the browser retain the HttpOnly cookie.
 
 ## Queue synchronization
