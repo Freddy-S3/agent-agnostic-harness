@@ -8,6 +8,8 @@ user-invocable: true
 
 The harness's own self-improvement loop. Everything else in this repo does work for Faruk; this skill turns what happened while doing that work into edits to the harness itself.
 
+Follow the [shared proactive workflow rule](../../instructions/rules/proactive-workflows.md) when a supported finding becomes a workflow change. Use its phone-visible delivery and recurring-work guidance when applicable.
+
 The one rule that matters more than any process step below: a finding without a citable piece of evidence is not a finding. "Could be better" observations get discarded, not written down as if they were something else. Faruk cares specifically about not being able to claim a self-improvement capability that doesn't actually work: an apply run only counts when it reads real input and produces a real, cited diff. An audit may end with a cited proposal or no finding.
 
 ## Scoped audit (`--audit <evidence-ref>`)

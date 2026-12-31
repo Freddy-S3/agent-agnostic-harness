@@ -97,6 +97,20 @@ Use this structure, dropping any section that would be empty:
 Only tick a box for a check that genuinely ran.
 An unticked box is honest; a ticked one that did not run is not.
 
+### Optional CI/review inbox metadata
+
+For related PRs or a PR with a human decision, include this section so Q's Review inbox can surface the work. Reuse one slug and title across repositories. Include `Decision` when a human call is needed and `Stewarding` while actively tending CI or review findings.
+
+```markdown
+## Review inbox
+Feature: <slug> | <title>
+Decision: <one line>
+Stewarding: <current full head SHA>
+```
+
+Use the full current head SHA, update `Stewarding` after every push, and remove the marker at handoff.
+Limit the section to public feature, decision, and check context. Keep private details in their authorized source.
+
 Never attribute the PR to an agent: no "Generated with Claude Code" footer or link, no
 `Co-Authored-By: Claude` line, in the title or the body. This is the same rule AGENTS.md
 applies to commit messages, and it covers pull requests too.
@@ -117,9 +131,12 @@ for a CI gate.
 
 ## Verify
 
-After creating or updating a PR, query `gh pr checks <number> --watch` or an equivalent check-status command and confirm the results belong to the current `headRefOid`.
+After creating or updating a PR, capture its full `headRefOid` and query `gh pr checks <number> --watch` or an equivalent check-status command for that revision.
 Keep the task in progress while checks are pending.
-When a check fails, inspect its annotations and failed job logs, identify whether the cause is code, workflow policy, or infrastructure, then fix the in-scope cause, push, and verify the new head's checks.
+When a check fails, inspect its annotations and failed job logs for the checked head, classify the cause as code, workflow policy, or infrastructure, then retry only the failed check when evidence shows a transient fault or fix only the in-scope cause.
+A pushed fix creates a new head; rerun required checks and review against that full SHA.
+Before accepting a review verdict or advancing a gate, compare its reviewed SHA and the required check head to the PR's current `headRefOid`.
+Treat a review or check result from another SHA as stale and repeat only the invalidated review and checks.
 If a failure cannot be fixed in scope, report the exact check and evidence as blocked; do not present the PR as ready or the task as complete.
 Treat `mergeable` as Git conflict state only; verify CI results separately.
 After checks are resolved, report the PR URL on its own line.

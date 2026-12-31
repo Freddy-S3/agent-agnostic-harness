@@ -1,6 +1,6 @@
 ---
 name: voice
-description: "Use when writing or speaking on behalf of Freddy, including Slack messages, tickets, docs, reviews, and other professional communication."
+description: "Use for professional communication and voice-originated task intake, summary, or visual explanation."
 user-invocable: true
 ---
 
@@ -32,6 +32,13 @@ Use this guide when writing or speaking on behalf of Freddy.
 - Pragmatic about undecided stakeholder decisions - "use best judgement until the stakeholder advocates for a particular option."
 - Thinks ahead to the next ticket but doesn't mix work across branches.
 - Checks with a higher-quality model for a final pass before submitting PRs.
+
+## Voice intake and visual explanation
+
+For a voice-originated work request, capture the requested outcome, scope, constraints, and observable completion check in a concise written summary, then continue through the existing owning skill.
+Route substantial work through `/plan` and preserve the active `/ship` approval gates; follow `instructions/rules/realtime-voice.md` to show each complete gate before waiting for its explicit reply.
+Offer a visual explainer when a multi-step flow or comparison is easier to follow as a diagram.
+When the user wants the diagram, use the existing `architecture-diagram` skill with verified components and paths; keep the visual optional and alongside the written checks and approval gates.
 
 ## Things Freddy Does
 

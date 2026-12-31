@@ -25,7 +25,8 @@ The page is split into five tabs:
 - **Jobs** contains the live `JOBS.md` recommendation board.
 
 Items are hidden from the Queue tab, not deleted.
-The Open PR list stays on the Queue tab, while live status remains visible everywhere.
+The Review inbox appears on Next and Queue. It groups open pull requests by feature and
+puts the next decision above its PRs.
 
 Run the browser regression check with `py tools/queue-dashboard/test_dashboard.py`.
 Run the live phone-path check with `py tools/queue-dashboard/test_dashboard_phone.py`.
@@ -127,8 +128,33 @@ An item counts as blocked when it has a `Blocked reason` field, or a log line sa
 `DECISION NEEDED` / `BLOCKED ON YOU` / `NEEDS YOUR DECISION`, **and** no local or
 cross-channel answer is recorded for it yet.
 Everything else is collapsed underneath.
-Open PRs come from `gh`, cached 60s because it is slow; the queue and answer-ledger reads
-are never cached.
+PR check results come from `gh` and are cached for 60 seconds. The inbox shows the
+source timestamp, incomplete repository coverage, and the timestamp of any saved snapshot.
+Queue and answer-ledger reads continue on every poll.
+
+### Feature review inbox
+
+To group related open PRs, put this optional section in each PR body. Reuse one
+stable feature slug and title across the group, including across repositories that the
+dashboard reads.
+
+```markdown
+## Review inbox
+Feature: example-rollout | Example rollout
+Decision: Choose the rollout scope
+Stewarding: 0123456789abcdef0123456789abcdef01234567
+```
+
+Add a decision when a human call is useful. Use wording appropriate for the
+repository's audience. The first decision is prominent, and additional calls
+remain visible under their PRs. Use the full current head SHA for `Stewarding` while
+working on CI or review feedback, and remove it on handoff. The badge reports a
+matching PR-body marker. Check the PR for the latest progress.
+
+PRs without feature metadata appear individually. Each row shows the head when
+available, summarizes check outcomes, and names failed checks. Ready for review
+requires a clean GitHub merge state and passing, fully reported checks. Use the
+existing PR and Ship gates to decide when to merge.
 
 Open queue items are ordered by downstream impact within each gate, with the highest
 impact first.

@@ -82,7 +82,7 @@ ANSWER_LEDGER = (
     f'"recorded":"{TODAY}"}}\n'
 )
 
-STUDY = """## Reading
+STUDY = """## NEXT 1 - Reading
 - [ ] Read the first chapter
 - [x] Finish the introduction
 """
@@ -209,6 +209,34 @@ def assert_no_overflow(page: Page) -> None:
     assert overflow <= 1, f"horizontal overflow: {overflow}px"
 
 
+def add_review_fixture(route) -> None:
+    response = route.fetch()
+    snapshot = response.json()
+    pr = {
+        "repo": "agent-agnostic-harness",
+        "number": 100,
+        "title": "Build the virtual review experience",
+        "url": "https://github.com/Freddy-S3/agent-agnostic-harness/pull/100",
+        "state": "decision",
+        "decision": "Choose the rollout scope",
+        "checks": {"passed": 2, "failed": 0, "running": 0, "unknown": 0, "failures": []},
+    }
+    sibling = {
+        **pr, "number": 101, "url": pr["url"].replace("/100", "/101"),
+        "title": "<img src=invalid> Keep the browser labels literal",
+        "state": "stewarding", "decision": None,
+        "checks": {"passed": 1, "failed": 1, "running": 1, "unknown": 0, "failures": ["Browser tests"]},
+    }
+    snapshot["reviewInbox"] = {
+        "groups": [{
+            "title": "Feature rollout", "state": "decision", "decision": pr["decision"],
+            "decisionUrl": pr["url"], "prs": [pr, sibling],
+        }],
+        "unavailable": ["unattended-runs"], "incomplete": [], "checkedAt": 1800000000000,
+    }
+    route.fulfill(response=response, json=snapshot)
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="queue-dashboard-") as raw_dir:
         queue_dir = Path(raw_dir)
@@ -244,7 +272,10 @@ def main() -> None:
 
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
+                browser = playwright.chromium.launch(
+                    headless=True,
+                    executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"),
+                )
                 context = browser.new_context(viewport={"width": 1440, "height": 1000})
                 page = context.new_page()
                 page.on(
@@ -281,6 +312,8 @@ def main() -> None:
                         }
                     ]
                 )
+                page.route("**/api/queue", add_review_fixture)
+                context.route("https://github.com/**", lambda route: route.fulfill(body="Synthetic GitHub PR"))
                 page.goto(url, wait_until="domcontentloaded")
                 page.wait_for_selector("#panel-control:not([hidden])")
                 page.wait_for_function(
@@ -298,10 +331,21 @@ def main() -> None:
                 ), page.locator("#panel-control .sec").all_inner_texts()
                 assert page.locator("#panel-control .cc-act").count() > 0
                 assert page.locator("#panel-control .cc-ev").count() > 0
+                review = page.locator("#panel-control .review-group")
+                assert review.get_by_role("heading", name="Feature rollout").count() == 1
+                assert "Stewardship reported" in review.inner_text()
+                assert "Failing checks: Browser tests" in review.inner_text()
+                assert "<img src=invalid>" in review.inner_text() and review.locator("img").count() == 0
+                assert "Incomplete GitHub coverage for unattended-runs." in page.locator("#panel-control").inner_text()
+                with page.expect_popup() as popup:
+                    review.get_by_role("link", name="Choose the rollout scope").click()
+                popup.value.wait_for_url("https://github.com/Freddy-S3/agent-agnostic-harness/pull/100")
+                popup.value.close()
                 page.locator("#tab-queue").click()
                 page.wait_for_selector("#panel-queue:not([hidden])")
                 assert queue_count == "6", f"queue count: {queue_count}"
                 assert history_count == "3", f"history count: {history_count}"
+                assert page.locator("#prs .review-group").get_by_text("Feature rollout").count() == 1
                 assert page.locator("#t-jobs").inner_text() == "5"
                 assert page.locator("#panel-queue .card").count() == 6
                 assert page.locator("#tabs").evaluate(
@@ -482,10 +526,12 @@ def main() -> None:
 
                 for color_scheme in ("light", "dark"):
                     page.emulate_media(color_scheme=color_scheme)
-                    for panel in ("queue", "history", "reading-list", "jobs"):
+                    for panel in ("control", "queue", "history", "reading-list", "jobs"):
                         page.locator(f"#tab-{panel}").click()
                         page.wait_for_selector(f"#panel-{panel}:not([hidden])")
-                        for width in (1440, 834, 390):
+                        widths = ((2560, 1920, 1440, 1280, 834, 561, 560, 559, 421, 420, 419, 390)
+                                  if panel in ("control", "queue") else (1440, 834, 390))
+                        for width in widths:
                             page.set_viewport_size({"width": width, "height": 900})
                             page.wait_for_timeout(50)
                             assert_no_overflow(page)

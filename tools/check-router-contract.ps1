@@ -62,6 +62,7 @@ $proactiveEntryPoints = @(
     'skills/queue/SKILL.md',
     'skills/ship-review/SKILL.md',
     'skills/closing/SKILL.md',
+    'skills/learn/SKILL.md',
     'skills/sleep/SKILL.md'
 )
 foreach ($entryPoint in $proactiveEntryPoints) {

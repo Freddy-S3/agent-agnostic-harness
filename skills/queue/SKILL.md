@@ -16,6 +16,8 @@ Two backlog files split by what gates the work — the user gets limited PC time
 - `QUEUE-PC.md` — needs local toolchain, software installs, folder-access approvals, or eyes on a running build.
 - `QUEUE-PHONE.md` — research, drafting, review, PR merges, or anything an agent can drive to completion with only phone approval.
 
+Use Q's [Review inbox](../../tools/queue-dashboard/README.md#feature-review-inbox) for open PRs and their current check status. Give related PRs one feature slug using `/pr` metadata. Keep queue entries for work and decisions the queue must track; link the owning PR when useful.
+
 **Real queue contents are not tracked in this repo.** Resolve the queue directory in this order, first match wins:
 1. `$CLAUDE_HARNESS_QUEUE_DIR` if set.
 2. `~/.claude-harness/queue/` (outside any git repo — the recommended default).

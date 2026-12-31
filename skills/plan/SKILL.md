@@ -14,6 +14,7 @@ This skill front-loads the thinking so implementation becomes mechanical.
 When `/plan` is invoked by `/ship`, `/ship` supplies the preflight packet containing the handoff result, ticket result, branch/worktree readiness, scoped instructions, project-context findings, planning mode, and optional planning window.
 Start at the selected planning mode and do not repeat the handoff, Jira, branch, or project-context checks.
 Return a compact implementation packet containing acceptance criteria, touched paths, risk markers, validation lanes, settled decisions, and open questions so later phases can reuse evidence without repeating discovery.
+For measurable quality, latency, or cost work, include its baseline, target, comparison conditions, and post-release evidence source in that packet.
 When invoked by `/ship`, treat Ship Gate 1 as the plan confirmation and do not add a second approval prompt.
 When invoked directly, run Phase 0 as written below.
 
@@ -59,6 +60,10 @@ Do not skip directly to writing code.
 Do not design from scratch if a sibling exists.
 4. **Surface blockers.** Flag any ambiguity that would change the approach.
 Ask once, clearly, before proceeding - never coin-flip on a design decision.
+
+For user-facing work, make verification repository-specific: read scoped instructions and existing test or browser paths, then map the real entry point, user action, expected state, and evidence.
+Name the exact runnable end-to-end command or hand-test URL already supported by the repo, plus one relevant boundary or failure path.
+When no existing end-to-end path covers the change, state that gap and the nearest real check in the plan instead of inventing a generic command.
 
 ## Phase 2: Decompose
 
