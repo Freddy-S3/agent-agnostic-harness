@@ -20,8 +20,6 @@ Keep personal posture in `SKILL.md` beside this file, delivery posture in `../fr
 8. Run the cheapest discriminating validation that supports the claimed result.
 9. Evaluate task outcome, evidence, scope, and reusable harness learning before reporting completion.
 
-Apply the shared [proactive workflow rule](../../instructions/rules/proactive-workflows.md) at intake and completion when triggered. The current owner carries any verified recurrence candidate through to the handoff. Keep an optional scheduling decision separate from the requested result and respect the active mode's interruption policy.
-
 ## Explicit Ship invocation
 
 A human-typed `/ship <task>` starts a delivery-mode route with `director: /ship`, regardless of directory or surrounding personal defaults.

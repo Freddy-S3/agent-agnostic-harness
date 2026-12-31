@@ -56,7 +56,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'instructions/rules/proactive-
 
 $proactiveEntryPoints = @(
     'instructions/AGENTS.md',
-    'skills/faruk/ROUTER-CONTRACT.md',
     'skills/ship/SKILL.md',
     'skills/plan/SKILL.md',
     'skills/queue/SKILL.md',

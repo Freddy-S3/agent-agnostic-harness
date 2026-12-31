@@ -1,6 +1,6 @@
 # Proactive workflows
 
-Apply this rule before planning substantial work and again before handing off reusable work. The shared router, direct Ship, and the always-loaded instructions use this same rule.
+Apply this rule before planning substantial work and again before handing off reusable work. It applies through the always-loaded instructions and through the skills that own planning, review, and handoff.
 
 ## Start with the outcome
 
