@@ -153,8 +153,9 @@ matching PR-body marker. Check the PR for the latest progress.
 
 PRs without feature metadata appear individually. Each row shows the head when
 available, summarizes check outcomes, and names failed checks. Ready for review
-requires a clean GitHub merge state and passing, fully reported checks. Use the
-existing PR and Ship gates to decide when to merge.
+requires a clean GitHub merge state, at least one passing check, and no failed,
+running, or unknown checks. Skipped and neutral checks are displayed separately.
+Use the existing PR and Ship gates to decide when to merge.
 
 Open queue items are ordered by downstream impact within each gate, with the highest
 impact first.

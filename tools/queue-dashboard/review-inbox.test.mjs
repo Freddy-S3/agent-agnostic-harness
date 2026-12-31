@@ -57,6 +57,12 @@ test("head-bound stewardship never hides check failures or inherits onto a new h
   assert.equal(skipped.state, "unknown");
   assert.equal(skipped.checks.passed, 0);
   assert.equal(skipped.checks.neutralOrSkipped, 1);
+  const readyWithSkipped = normalizeReviewPr("agent-agnostic-harness", {
+    ...base, statusCheckRollup: [...base.statusCheckRollup, { name: "Conditional build", conclusion: "SKIPPED" }],
+  });
+  assert.equal(readyWithSkipped.state, "ready");
+  assert.equal(readyWithSkipped.checks.passed, 1);
+  assert.equal(readyWithSkipped.checks.neutralOrSkipped, 1);
 });
 
 test("ignores code examples and duplicate fields, never propagates provider URL or body", () => {
