@@ -20,9 +20,8 @@ Always edit it there, never the `~/.claude` projection.
 | `README.md` | The change adds a new top-level path or alters install behaviour. |
 | Git | Always. Commit in `agent-agnostic-harness` with a real message, and push. An uncommitted harness edit is lost the next time the machine is reimaged. |
 
-Verify a new skill is actually discoverable before reporting it added: `skills/` is a
-directory junction into `~/.claude`, so a new `SKILL.md` registers live, but a skill
-absent from the `AGENTS.md` table will not be routed to.
+Before reporting a new skill as added, verify its installed `SKILL.md` resolves to the intended source and its name and description appear in the target host's skill catalog.
+Check the catalog in a fresh session if the host loads it at startup.
 
 Every skill in this harness is model-invocable. Do not set `disable-model-invocation: true` on
 a new one. That flag makes a skill reachable only by a slash command the human types into the
