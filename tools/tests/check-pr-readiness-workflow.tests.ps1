@@ -30,6 +30,8 @@ Assert ($workflow -match '-BaseBranch "\$PR_BASE_BRANCH" -DefaultBranch "\$PR_DE
 Assert ($workflow -notmatch '-BaseBranch main') 'the readiness workflow does not hard-code main for pull requests'
 Assert ($workflow -match 'tools/tests/check-pr-readiness-workflow\.tests\.ps1') 'the workflow runs this regression check'
 Assert ($workflow -match 'tools/tests/check-pr-readiness\.tests\.ps1') 'the workflow runs PR readiness regression tests'
+Assert ($workflow -match 'tools/check-rule-triggers\.ps1 -SkipCrossRepoTargets') 'readiness enforces the core size and local rule triggers in its single-repository checkout'
+Assert ($workflow -match 'python3 -B tools/check-harness-links\.py') 'readiness verifies relative skill and instruction links'
 Assert ($workflow -match 'tools/tests/validate-factory-result\.tests\.ps1') 'the required readiness job runs factory contract tests'
 Assert ($workflow -match 'mainline-target:') 'a stable mainline-target status check exists for branch rulesets'
 Assert ($workflow -match "if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'") 'the mainline target check runs for pull requests and merge groups'

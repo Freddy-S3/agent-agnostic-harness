@@ -23,6 +23,9 @@ Always edit it there, never the `~/.claude` projection.
 Before reporting a new skill as added, verify its installed `SKILL.md` resolves to the intended source and its name and description appear in the target host's skill catalog.
 Check the catalog in a fresh session if the host loads it at startup.
 
+PR readiness checks the core rulebook size, local rule triggers, and relative Markdown link destinations in skills and instructions.
+Run `pwsh -NoProfile -File tools/check-rule-triggers.ps1` locally to include sibling repositories, and `python3 -B tools/check-harness-links.py` to check Markdown link destinations.
+
 Every skill in this harness is model-invocable. Do not set `disable-model-invocation: true` on
 a new one. That flag makes a skill reachable only by a slash command the human types into the
 CLI, which silently removes it from every other surface: the desktop and web apps, background
