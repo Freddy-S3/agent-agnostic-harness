@@ -23,5 +23,6 @@ Apply this rule before planning substantial work and again before handing off re
 
 ## Make the next run better
 
+- When Faruk sets or corrects a standing default, apply it to the current work and update the owning workflow or preference record so future sessions inherit it.
 - When feedback changes the outcome, ask what input, check, or instruction would have prevented the miss. Put missing evidence in the owning workflow, a repeatable check in the validator when possible, and confirmed reusable guidance in one scoped instruction or skill. A repeated correction is a signal to look for a durable fix. A one-off edit stays with that task.
 - Compare authorized before-and-after artifacts when useful. For example, compare a draft with the user's approved revision and keep the reusable pattern. Keep private source content in its authorized system. Existing approval rules govern shared harness changes, persistent jobs, and external messages.

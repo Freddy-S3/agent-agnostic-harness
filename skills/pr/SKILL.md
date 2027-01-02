@@ -131,7 +131,8 @@ for a CI gate.
 
 ## Verify
 
-After creating or updating a PR, capture its full `headRefOid` and query `gh pr checks <number> --watch` or an equivalent check-status command for that revision.
+After creating or updating a PR, capture its full `headRefOid` and check the status for that revision.
+In personal mode, call the completion command below when checks are passing or GitHub reports required checks pending, then use `gh pr checks <number> --watch` or an equivalent command while checks run.
 Keep the task in progress while checks are pending.
 When a check fails, inspect its annotations and failed job logs for the checked head, classify the cause as code, workflow policy, or infrastructure, then retry only the failed check when evidence shows a transient fault or fix only the in-scope cause.
 A pushed fix creates a new head; rerun required checks and review against that full SHA.
@@ -146,10 +147,11 @@ For an existing PR, verify the pushed head, mergeability, and auto-merge state w
 
 ## Mode
 
-In personal mode, including casual runs that select Ship automatically, open the PR ready for review by default and merge after required checks pass without an approval prompt.
+In personal mode, including casual runs that select Ship automatically, open the PR ready for review and enable GitHub auto-merge by default without a separate approval prompt.
+Run the completion command after local verification. GitHub can accept auto-merge while required checks are pending; confirm the enabled state for the verified head and follow through until the PR merges or a concrete blocker remains.
 Use a draft when the user asks for one or the work still has a required completion check outstanding. Promote an existing draft when that reason is resolved and the active route authorizes delivery.
 Record optional follow-up validation in the PR or final report and continue to merge if the required checks and repository rules allow it.
-When the local completion script is unavailable, use the connected provider to verify the current head, default target, and required checks, mark the PR ready, and merge with the verified head as a precondition. Confirm the merged result before reporting completion.
+When the local completion script is unavailable, verify the head and default target before running `gh pr merge <number> --auto --squash --match-head-commit <verified-sha>` for a ready personal PR. Proceed when checks pass or GitHub reports required checks pending with no failed checks. Use the repository's merge method when it differs. Confirm the merge or report the exact blocker and verified auto-merge state.
 In delivery mode, show the proposed title and body before creating, enforce the professional auto-merge guard, and honor any tracker rules the repository carries.
 For professional Ship, leave the PR open until Faruk replies `lgtm` for the reviewed head.
 For other delivery workflows, leave the merge to Faruk unless he explicitly authorizes it.
