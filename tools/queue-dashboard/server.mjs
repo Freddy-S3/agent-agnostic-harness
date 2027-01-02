@@ -28,6 +28,7 @@ import { promisify } from "node:util";
 import { controlCenter } from "./control-center.mjs";
 import { createConfiguredAdapters } from "./adapters.mjs";
 import { createQueueSync, queueFileHash } from "./queue-sync.mjs";
+import { groupReviewPrs, normalizeReviewPr } from "./review-inbox.mjs";
 import {
   ActionContractError,
   ActionStore,
@@ -723,10 +724,23 @@ async function jobsSnapshot() {
 
 // gh is slow enough that hammering it on every poll is rude; 60s is well inside
 // "live" for PR state while keeping the queue read itself uncached.
-let prCache = { at: 0, data: [] };
+let prCache = { at: 0, data: null };
+let prRefresh = null;
 
 async function openPrs() {
-  if (Date.now() - prCache.at < 60_000) return prCache.data;
+  if (prCache.data && Date.now() - prCache.at < 60_000) return prCache.data;
+  if (prRefresh) return prRefresh;
+  prRefresh = fetchOpenPrs();
+  try {
+    const data = await prRefresh;
+    prCache = { at: Date.now(), data };
+    return data;
+  } finally {
+    prRefresh = null;
+  }
+}
+
+async function fetchOpenPrs() {
   const repos = [
     "Portfolio-Website",
     "agent-agnostic-harness",
@@ -737,26 +751,33 @@ async function openPrs() {
     "petal-and-polish",
     "kaidan-travel",
   ];
-  const out = [];
-  await Promise.all(
-    repos.map(async (r) => {
+  const results = await Promise.all(
+    repos.map(async (repo) => {
       try {
         const { stdout } = await run(
           "gh",
-          ["pr", "list", "--repo", `Freddy-S3/${r}`, "--state", "open", "--json", "number,title,url"],
-          { timeout: 15_000, windowsHide: true }
+          ["pr", "list", "--repo", `Freddy-S3/${repo}`, "--state", "open", "--limit", "100",
+            "--json", "number,title,body,isDraft,headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup"],
+          { timeout: 15_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }
         );
-        for (const pr of JSON.parse(stdout || "[]")) {
-          out.push({ repo: r, number: pr.number, title: pr.title, url: pr.url });
-        }
+        const rows = JSON.parse(stdout);
+        if (!Array.isArray(rows)) throw new Error("invalid pull request response");
+        const prs = rows.map((pr) => normalizeReviewPr(repo, pr)).filter(Boolean);
+        return { repo, prs, incomplete: rows.length >= 100 || prs.length !== rows.length };
       } catch {
-        /* repo missing, gh unauthenticated, or timeout - just omit it */
+        return { repo, prs: [], unavailable: true };
       }
     })
   );
-  out.sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
-  prCache = { at: Date.now(), data: out };
-  return out;
+  const prs = results.flatMap((result) => result.prs)
+    .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
+  return {
+    prs,
+    groups: groupReviewPrs(prs),
+    unavailable: results.filter((result) => result.unavailable).map((result) => result.repo),
+    incomplete: results.filter((result) => result.incomplete).map((result) => result.repo),
+    checkedAt: Date.now(),
+  };
 }
 
 async function snapshot() {
@@ -782,11 +803,13 @@ async function snapshot() {
     /* nothing to add */
   }
 
+  const { prs, ...reviewInbox } = await openPrs();
   const snap = {
     groups,
     study: await studySnapshot(),
     jobs: await jobsSnapshot(),
-    prs: await openPrs(),
+    prs,
+    reviewInbox,
     triage,
     answerLedger: ANSWERS_FILE,
     archiveRecentDays: ARCHIVE_RECENT_DAYS,
@@ -1219,6 +1242,14 @@ border-radius:2px;background:var(--surface);color:var(--ink);resize:vertical;min
 border-radius:3px;padding:.85rem 1rem}
 .prs ul{margin:.4rem 0 0;padding-left:1rem;font-size:.86rem;color:var(--ink-2)}
 .prs a{color:inherit}
+.review-group{border-top:1px solid var(--rule);margin-top:.65rem;padding-top:.65rem;overflow-wrap:anywhere}
+.review-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.2rem .6rem}
+.review-heading h3{font-size:1rem;margin:0;min-width:0}
+.review-state{font-size:.75rem;font-weight:700;color:var(--ink-2)}
+.review-decision{margin:.35rem 0;font-size:.88rem}
+.review-items{padding-left:1.15rem;margin:.4rem 0}
+.review-items li{margin:.35rem 0}
+.review-evidence{display:block;font-size:.78rem;color:var(--ink-3)}
 .history{display:flex;flex-direction:column;gap:1rem;margin-top:1rem}
 .history-group{display:flex;flex-direction:column;gap:.8rem}
 .history-group .col-head{margin-bottom:0}
@@ -1364,8 +1395,6 @@ background:var(--blocked);color:var(--surface);font-weight:700;font-size:.95rem}
    as part of the block above them. */
 #control section+section{margin-top:1.5rem}
 #control .sec{margin-bottom:.4rem}
-.cc-pr a{margin-right:.35rem}
-.cc-pr{padding:.4rem 0;font-size:.9rem;overflow-wrap:anywhere}
 .cc-phase{font-weight:600;margin:.3rem 0}
 .cc-warn{color:var(--waiting)}
 @media(max-width:420px){
@@ -1844,7 +1873,69 @@ window.addEventListener('resize', fitStatusbar);
 // The Control Center answers one question - what do I do next - and every line it shows
 // carries the source it came from. Rendering the evidence is not decoration: it is what
 // stops this becoming a fifth surface that asserts things nobody can check.
-function renderControl(c){
+function reviewLink(url, label) {
+  try {
+    const target = new URL(url);
+    const [, owner, repo, pull, number, extra] = target.pathname.split('/');
+    if (target.origin === 'https://github.com' && owner === 'Freddy-S3' && repo
+        && pull === 'pull' && /^[0-9]+$/.test(number || '') && extra === undefined
+        && !target.username && !target.password && !target.search && !target.hash) {
+      return '<a href="' + esc(target.href) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+    }
+  } catch { /* an old snapshot may not have a valid URL */ }
+  return esc(label);
+}
+
+const reviewStates = {
+  decision: 'Needs review or a decision',
+  ready: 'Ready for review',
+  blocked: 'Blocked',
+  stewarding: 'Stewardship reported',
+  running: 'Checks running',
+  draft: 'Draft',
+  unknown: 'Status unverified',
+};
+
+function renderReviewInbox(inbox, legacy, offline) {
+  if (!inbox) {
+    if (!legacy.length) return '<p class="empty">Pull request status is unavailable.</p>';
+    return '<p class="cc-ev">Review evidence is unavailable in this snapshot.</p><ul class="review-items">'
+      + legacy.map(pr => '<li>' + reviewLink(pr.url, pr.repo + ' #' + pr.number) + ' ' + esc(pr.title) + '</li>').join('')
+      + '</ul>';
+  }
+
+  const unavailable = [...inbox.unavailable, ...inbox.incomplete];
+  let h = '<p class="cc-ev">' + (offline ? 'Saved GitHub snapshot' : 'GitHub status')
+    + ' · ' + esc(new Date(inbox.checkedAt).toLocaleString()) + '</p>';
+  if (unavailable.length) h += '<p class="cc-ev cc-warn">Incomplete GitHub coverage for ' + esc(unavailable.join(', ')) + '.</p>';
+  if (!inbox.groups.length) h += '<p class="empty">'
+    + (unavailable.length ? 'No open pull requests returned from the readable repositories.' : 'No open pull requests.')
+    + '</p>';
+  for (const group of inbox.groups) {
+    h += '<article class="review-group"><div class="review-heading"><h3>' + esc(group.title) + '</h3>'
+      + '<span class="review-state">' + esc(reviewStates[group.state]) + '</span></div>';
+    if (group.decision) h += '<p class="review-decision"><strong>Next decision</strong> '
+      + reviewLink(group.decisionUrl, group.decision) + '</p>';
+    h += '<ul class="review-items">';
+    for (const pr of group.prs) {
+      const c = pr.checks;
+      const evidence = [c.passed + ' passed', c.failed + ' failed', c.running + ' running', c.unknown + ' unverified'];
+      if (c.neutralOrSkipped) evidence.push(c.neutralOrSkipped + ' skipped or neutral');
+      const checkText = c.passed + c.failed + c.running + c.unknown || c.neutralOrSkipped
+        ? evidence.join(' · ') : 'No check results returned';
+      const headText = pr.head ? ' · Head ' + pr.head.slice(0, 8) : '';
+      h += '<li>' + reviewLink(pr.url, pr.repo + ' #' + pr.number) + ' ' + esc(pr.title)
+        + '<span class="review-evidence">' + esc(reviewStates[pr.state] + ' · ' + checkText + headText) + '</span>';
+      if (c.failures.length) h += '<span class="review-evidence">Failing checks: ' + esc(c.failures.join(', ')) + '</span>';
+      if (pr.decision && pr.url !== group.decisionUrl) h += '<span class="review-evidence">' + esc(pr.decision) + '</span>';
+      h += '</li>';
+    }
+    h += '</ul></article>';
+  }
+  return h;
+}
+
+function renderControl(c, inbox, offline){
   const host = document.getElementById('control');
   if (!host) return;
   if (!c) { host.innerHTML = '<p class="empty">Control Center could not be generated.</p>'; return; }
@@ -1882,12 +1973,8 @@ function renderControl(c){
   }
   h += '</section>';
 
-  h += '<section><h2 class="sec">In flight, needs nothing from you <span class="count">' + c.inFlight.length + '</span></h2>';
-  if (!c.inFlight.length) h += '<p class="empty">No open pull requests.</p>';
-  for (const p of c.inFlight) {
-    h += '<div class="cc-pr"><a href="' + esc(p.url) + '" target="_blank" rel="noopener">'
-      +  esc(p.repo) + ' #' + p.number + '</a> ' + esc(p.title) + '</div>';
-  }
+  h += '<section><h2 class="sec">Review inbox <span class="count">' + (inbox?.groups.length ?? c.inFlight.length) + '</span></h2>';
+  h += renderReviewInbox(inbox, c.inFlight, offline);
   h += '</section>';
 
   h += '<section><h2 class="sec">Phase</h2>'
@@ -1941,7 +2028,7 @@ async function tick(){
   document.getElementById('dcount').textContent = decisions.length;
   document.getElementById('t-queue').textContent = current.reduce((n, g) => n + g.items.length, 0);
   document.getElementById('t-history').textContent = historyItems.length;
-  renderControl(d.control);
+  renderControl(d.control, d.reviewInbox, d.offline);
   document.getElementById('t-archived').textContent = historyItems.length;
   const host = document.getElementById('decisions');
   host.innerHTML = '';
@@ -2046,10 +2133,8 @@ async function tick(){
   renderJobs(d.jobs);
   document.getElementById('t-jobs').textContent = d.jobs.error ? '0' : d.jobs.total;
 
-  document.getElementById('prs').innerHTML = '<strong>Open PRs</strong> <span class="meta">(gh, cached 60s)</span>'
-    + (d.prs.length
-       ? '<ul>' + d.prs.map(p => '<li><a href="' + esc(p.url) + '" target="_blank"><code>' + esc(p.repo) + ' #' + p.number + '</code> ' + esc(p.title) + '</a></li>').join('') + '</ul>'
-       : '<ul><li>none, or gh is unavailable</li></ul>');
+  document.getElementById('prs').innerHTML = '<strong>Review inbox</strong>'
+    + renderReviewInbox(d.reviewInbox, d.prs, d.offline);
 
   document.getElementById('foot').textContent =
     (d.offline ? 'Viewing the latest encrypted snapshot; actions are recorded for the next authorized session. '

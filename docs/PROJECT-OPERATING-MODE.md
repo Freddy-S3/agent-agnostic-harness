@@ -41,6 +41,16 @@ links into the durable source of truth and let the outcome chat become historica
 
 ## Repository boundaries
 
+When an outcome spans PRs, use one feature identifier across the owning repositories.
+The [Review inbox](../tools/queue-dashboard/README.md#feature-review-inbox) groups them
+and keeps the review decision and check evidence beside their links. Keep one active
+owner per PR while fixing CI or collecting review feedback.
+
+Give each substantial project a short source of truth for its product outcome, design
+principles, and data or permission boundaries. Use the project's existing brief and
+scoped instructions. Point workers to the real entry point and the checks that prove
+the outcome before handing off implementation.
+
 Start a coding host in the exact repository root that owns the outcome. A repository with
 several internal folders, such as `Portfolio-Website`, is one project boundary; its folders
 are not separate Projects or conversations.

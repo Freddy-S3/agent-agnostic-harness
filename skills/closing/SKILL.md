@@ -84,6 +84,8 @@ Keep it under 20 lines total. This is a context stash, not a narrative.
 
 ## Step 2: Permanent Knowledge Capture
 
+Apply the [proactive workflow rule](../../instructions/rules/proactive-workflows.md) to distinguish a missing input, a missing check, and a reusable preference. Preserve one scoped lesson when justified. If a recurring opportunity survived the checks, put a single specific proposal in the handoff and leave the job creation decision with the user.
+
 Scan the full conversation, including any earlier `/ship` loops in the same session, for:
 1. **Corrections** - the user corrected your approach, code style, or architecture.
 These are the highest-signal items. The user is telling you what "right" looks like.
@@ -102,6 +104,7 @@ The standing rule is to fix these inline when they happen; reaching `/closing` s
 
 For factory changes, tie each proposed harness improvement to a replay case, its observed failure, and the measured before-and-after result when available.
 Keep benchmark claims provisional when the case set or run count is too small to support a general conclusion.
+For quality, latency, or cost optimization, preserve comparable pre-change and post-change measurements; after release, check the same objective through its real telemetry or user path, or mark post-release evidence pending.
 
 When changed or proposed files affect factory behavior or its replay cases, invoke `/replay` as part of closing.
 Reuse a recorded replay if it covers the same cases and evaluates the same effective changes, including any uncommitted edits.
@@ -147,6 +150,7 @@ For a `SKILL.md`, instruction, prompt, agent, `copilot-instructions.md` / `AGENT
 When the session worked inside a repository that has `AGENTS.md`, finish the project handoff as part of closing:
 
 1. Summarize the outcome in four lines: result, verification, remaining risk, and next action.
+   In `Verification`, name the repo's actual end-to-end command or user path, its observed result, and evidence location; state the exact gap when no end-to-end path exists.
 2. If `docs/PROJECT-CONTEXT.md` exists, update it only with stable facts or settled decisions; do not put temporary chat history there.
 3. Run `tools/chat-handoff.ps1 -Repository <repo> -Purpose "Resume coordination"` when the portable tool is available.
    This writes `docs/CHAT-HANDOFF.md` for the next Codex or Claude Code session.

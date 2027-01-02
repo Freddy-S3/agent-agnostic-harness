@@ -50,4 +50,26 @@ foreach ($router in $expectedReferences.Keys) {
     }
 }
 
+if (-not (Test-Path -LiteralPath (Join-Path $Root 'instructions/rules/proactive-workflows.md') -PathType Leaf)) {
+    throw 'Shared proactive workflow rule is missing.'
+}
+
+$proactiveEntryPoints = @(
+    'instructions/AGENTS.md',
+    'skills/ship/SKILL.md',
+    'skills/plan/SKILL.md',
+    'skills/queue/SKILL.md',
+    'skills/ship-review/SKILL.md',
+    'skills/closing/SKILL.md',
+    'skills/learn/SKILL.md',
+    'skills/sleep/SKILL.md'
+)
+foreach ($entryPoint in $proactiveEntryPoints) {
+    $path = Join-Path $Root $entryPoint
+    $text = Get-Content -Raw -LiteralPath $path
+    if ($text -notmatch '/proactive-workflows\.md') {
+        throw "Proactive workflow rule is not wired into $entryPoint."
+    }
+}
+
 Write-Output 'Router contract check passed: /faruk, /freddy, and /sleep share the canonical contract.'

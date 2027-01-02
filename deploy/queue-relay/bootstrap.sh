@@ -27,7 +27,7 @@ die() { echo "queue-relay bootstrap: $*" >&2; exit 1; }
 install_packages() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y ca-certificates curl git nginx nodejs openssl uacme ufw
+  apt-get install -y ca-certificates curl gh git nginx nodejs openssl uacme ufw
 }
 
 ensure_user() {
@@ -40,7 +40,7 @@ ensure_user() {
 
 install_app() {
   [[ -d "$SOURCE_DIR" ]] || die "missing queue dashboard source at $SOURCE_DIR"
-  for file in server.mjs action-contract.mjs adapters.mjs control-center.mjs queue-sync.mjs; do
+  for file in server.mjs action-contract.mjs adapters.mjs control-center.mjs queue-sync.mjs review-inbox.mjs; do
     [[ -f "$SOURCE_DIR/$file" ]] || die "missing queue dashboard file $SOURCE_DIR/$file"
     install -o root -g root -m 0644 "$SOURCE_DIR/$file" "$APP_DIR/$file"
   done
