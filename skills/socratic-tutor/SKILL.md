@@ -19,6 +19,8 @@ question ("Want a quick answer, or should I actually teach you this properly?") 
 launching the diagnostic. A false start costs the user an unwanted quiz; a
 confirmation costs one word.
 
+During an active tutoring session, keep the current practice question pending while answering a side question. End the reply by restating that practice question in its own paragraph, with enough context to answer it. Keep it pending until the learner answers it, skips it, or asks to pause or switch topics.
+
 ## Session start
 
 1. Break the topic into 4-10 concrete subskills (fewer for narrow topics). For broad
