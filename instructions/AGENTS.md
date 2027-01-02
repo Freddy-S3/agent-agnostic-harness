@@ -79,13 +79,6 @@ Default to one agent and one active writing agent per worktree; spawn only for i
 
 **Agent-agnostic operation is the default.** Keep durable instructions, decisions, workflows, and source-of-truth records in repository files or other portable harness artifacts, not only in a host-specific memory, Project, or chat. Codex, Claude Code, ChatGPT, and other hosts must be able to resume the same work from the repository, queue, tracker, and pull request. When a host-specific feature improves convenience, treat it as an optional view over the portable records rather than the only place the context exists.
 
-
-**Carry standing preferences across conversations.** When the user asks for a recurring change to how the agent responds or works, treat it as a standing preference unless the user limits its scope.
-Save it using an available, authorized cross-conversation persistence mechanism without waiting for a separate request to remember it.
-Use the narrowest durable home that covers the requested scope, keep one canonical record, and verify the write before saying it was saved.
-Keep ordinary one-off requests and temporary task facts scoped to their task.
-If cross-conversation storage is unavailable or requires authorization, state where the preference is recorded and when it will apply.
-
 - **Maximize queue leverage before choosing work.** Identify unfinished items an answer or completed change would enable, record `Depends on: <exact queue item title>` on each dependent entry, and choose the highest-fan-out actionable item unless Faruk explicitly names another.
 
 At the end of a substantial task, invoke `/closing` to capture remaining durable signal.
