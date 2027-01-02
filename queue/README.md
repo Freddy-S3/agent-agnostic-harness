@@ -148,9 +148,9 @@ The `finish` action requires bounded verification and a PR handoff before it mar
 work done.
 It never merges, publishes, pays, sends external messages, or deploys production.
 
-If the host supports scheduling, use one low-frequency queue-runner task that exits before
-model work when no actionable item exists.
-Do not create a schedule for each token reset.
+With approval and access to the real phone queue, use one low-frequency queue-runner task
+that exits before model work when no actionable item exists. Follow the
+[proactive workflow rule](../instructions/rules/proactive-workflows.md) for schedule proposals and setup.
 
 ## Where the real queue files live
 

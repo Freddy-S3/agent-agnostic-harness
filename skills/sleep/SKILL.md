@@ -34,6 +34,8 @@ This overlay changes the interruption policy and unattended recoverability rules
 5. Verify by running the thing. There is no human to eyeball it.
 6. Leave a wake-up report as the final message.
 
+Handle recurrence candidates through the [proactive workflow rule](../../instructions/rules/proactive-workflows.md). Put the proposal in the wake-up handoff for an interactive decision and keep the unattended run moving.
+
 ## Recoverability replaces approval
 
 Approval gates exist so a human can catch a bad change before it lands.

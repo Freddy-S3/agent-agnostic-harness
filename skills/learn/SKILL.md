@@ -8,6 +8,8 @@ user-invocable: true
 
 The harness's own self-improvement loop. Everything else in this repo does work for Faruk; this skill turns what happened while doing that work into edits to the harness itself.
 
+Follow the [shared proactive workflow rule](../../instructions/rules/proactive-workflows.md) when a supported finding becomes a workflow change. Use its phone-visible delivery and recurring-work guidance when applicable.
+
 The one rule that matters more than any process step below: a finding without a citable piece of evidence is not a finding. "Could be better" observations get discarded, not written down as if they were something else. Faruk cares specifically about not being able to claim a self-improvement capability that doesn't actually work: an apply run only counts when it reads real input and produces a real, cited diff. An audit may end with a cited proposal or no finding.
 
 ## Scoped audit (`--audit <evidence-ref>`)
@@ -51,15 +53,15 @@ Not a finding: a stylistic preference, a hypothetical failure mode nothing has h
 
 1. Gather evidence per the Inputs section. Quote or closely paraphrase the actual line — a queue log sentence, a tracker entry, a PR comment — for every finding; a finding without a quotable source does not ship.
 2. Group findings by the skill or standing rule they point at (`faruk`, `sleep`, `queue`, `status-report`, `pr`, `learn` itself, or an `instructions/AGENTS.md` standing rule).
-3. On a fresh branch off `main` (`feature/learn-<short-slug>`), apply the smallest edit that closes the gap the evidence points at. Follow "Skill Harness Conventions" in `instructions/AGENTS.md`: update the `SKILL.md` file(s), `instructions/AGENTS.md` if a standing rule or the Native Skills table changed, `HARNESS.md` if day-to-day selection or gates changed, `README.md` if a new top-level path or install behavior changed. Don't force an edit into a file the change doesn't actually touch.
+3. On a fresh branch off `main` (`feature/learn-<short-slug>`), apply the smallest edit that closes the gap the evidence points at. Use the artifact checklist in [Harness Conventions](../../instructions/rules/harness-conventions.md) to determine which files the change needs.
 4. Commit as you go with real messages, no agent co-author.
 5. Push and open a PR against `main` with `gh pr create` — never merge it (see the standing rule in `skills/pr/SKILL.md`; this applies doubly here, since a self-merged self-improvement PR is exactly the failure mode this skill exists to catch elsewhere). The PR body lists every change with its evidence citation inline, in the same shape as: "queue/QUEUE.md log line: '<quote>' shows X kept happening -> added Y to `skills/sleep/SKILL.md`."
 6. If this run is the first time `/learn` has ever executed, say so explicitly in the PR body so Faruk knows to sanity-check the findings rather than trust an established track record.
 7. Append a dated log line to `/learn`'s own queue entry (if one still exists) or to `status/TRACKER.md` describing what ran, and report back.
 
-## Register check
+## Skill discovery
 
-A new `SKILL.md` under `skills/` is live automatically (`skills/` is a directory junction into `~/.claude`), but it is not discoverable until it has a row in the Native Skills table in `instructions/AGENTS.md`. Confirm that row exists before reporting `/learn` as added — a skill missing from that table is present on disk and invisible to routing, which is the exact half-applied state "Skill Harness Conventions" warns about.
+When a change adds a skill, verify discovery using [Harness Conventions](../../instructions/rules/harness-conventions.md#what-add-to-the-harness-means).
 
 ## Non-goals
 

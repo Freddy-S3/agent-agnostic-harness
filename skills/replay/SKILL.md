@@ -28,6 +28,14 @@ Report passed, failed, and timed-out case counts, elapsed time, and the report p
 If the evaluator exits before writing a report, report its error.
 Compare results to a prior run only when the cases and measurement conditions are comparable.
 
+## Versioned model and hard-task replays
+
+For model, prompt, retrieval, or budget changes, use the repository's existing evaluator with a versioned case set that includes hard tasks, paraphrases, and near-miss unsupported questions.
+Keep stable IDs and expected sources, required facts, or abstention outcomes with the cases; run the same regression set before and after the change while holding profile, inputs, prompt, temperature, run count, and service settings constant except for the variable under test.
+Record the app revision, case-set revision, exact model identifier or revision, profile and limits, comparison metrics, usage, latency, and report paths; mark results non-comparable when those conditions differ.
+Apply pass/fail gates to the named regression set and keep a separately labeled challenge set diagnostic, outside the gate and out of tuning.
+Replay is pre-release evidence; after release, measure the same objective through the real deployed telemetry or user path and keep it distinct from local replay results.
+
 For the harness's Ship pilot, see [Ship behavioral replay](../../docs/SHIP-REPLAY.md) for the three frozen cases, offline timing fields, and a separate native smoke/resume procedure.
 An offline reference case can establish its own observed effects and reject broken controls; it cannot establish live dispatch, model selection, or cross-session persistence.
 Keep those results separate when reporting.

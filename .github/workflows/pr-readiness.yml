@@ -67,6 +67,12 @@ jobs:
         run: pwsh -NoProfile -File tools/tests/validate-factory-result.tests.ps1
       - name: Check router contract
         run: pwsh -NoProfile -File tools/check-router-contract.ps1
+      - name: Check rulebook size and local rule triggers
+        run: pwsh -NoProfile -File tools/check-rule-triggers.ps1 -SkipCrossRepoTargets
+      - name: Check skill and instruction links
+        run: python3 -B tools/check-harness-links.py
+      - name: Check feature review inbox
+        run: node --test tools/queue-dashboard/review-inbox.test.mjs
       - name: Check branch freshness and path overlap
         if: github.event_name == 'pull_request'
         env:

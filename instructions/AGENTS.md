@@ -25,8 +25,9 @@ at the moment its trigger fires. Paths are absolute so they resolve from any hos
 | `~/Repo/agent-agnostic-harness/instructions/rules/context-and-subagents.md` | Spawn a subagent, or decide what to load into context |
 | `~/Repo/agent-agnostic-harness/instructions/rules/worktree-hygiene.md` | Add, retain, archive, or remove a project checkout under `~/Repo` |
 | `~/Repo/agent-agnostic-harness/instructions/rules/tickets-and-review.md` | Start Jira or Confluence backed work, or review a pull request |
-| `~/Repo/agent-agnostic-harness/instructions/rules/premise-interrogation.md` | **Start substantial delivery-mode work, or act on a stated fact you did not verify yourself.** Four questions before Gate 1, and before any substantial personal-mode task. A company was reported dead while it had 42 open roles, a resume was investigated on a checkout 29 commits behind, and discovery reported zero matches from a hardcoded list of five boards - each survived planning and none survives one question about its premise. |
+| `~/Repo/agent-agnostic-harness/instructions/rules/premise-interrogation.md` | Start substantial work in either mode or act on a stated fact you have yet to verify |
 | `~/Repo/agent-agnostic-harness/instructions/rules/agentic-loop.md` | Run the six-phase loop explicitly in delivery mode |
+| `~/Repo/agent-agnostic-harness/instructions/rules/proactive-workflows.md` | Plan substantial work, spot a recurring opportunity, turn feedback into a reusable improvement, or deliver a document for later use |
 | `~/Repo/agent-agnostic-harness/instructions/rules/incident-record.md` | Argue an exception to any core rule, or need the full incident behind a one-clause tag below |
 | `~/Repo/agent-agnostic-harness/instructions/rules/chat-handoffs.md` | Use the Local coordination chat or hand work off to another chat |
 | `~/Repo/agent-agnostic-harness/instructions/rules/realtime-voice.md` | **Produce user-facing work while the host is in realtime voice mode or a workflow is being continued by voice.** Show each complete written answer immediately in one user-visible inline item and keep speech natural. |

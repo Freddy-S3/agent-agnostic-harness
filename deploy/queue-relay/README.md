@@ -81,6 +81,8 @@ Bootstrap enables the sync API with `QUEUE_SYNC_ENABLED=1`.
 Its requests use the owner token in the `Authorization: Bearer` header over HTTPS.
 The browser unlock cookie applies to the dashboard and its action routes.
 
+The Review inbox reads open PRs and their checks through GitHub CLI. To enable it on the relay, set `GH_TOKEN` in `/etc/queue-relay/queue-relay.env` with read access to pull requests, checks, and commit statuses for the repositories Q should show. Restart `queue-relay.service`, then open the authenticated dashboard and check the GitHub timestamp and coverage in **Review inbox**. Queue controls remain available when repository access is incomplete.
+
 - `GET /api/sync` returns `{ "files": { ... } }` for the three filenames. Each entry is `null` when absent, or `{ "sha256": "…", "content": "…" }`. The digest covers the exact UTF-8 bytes, including newline style and any BOM.
 - `PUT /api/sync/<filename>` accepts the raw UTF-8 file up to 4 MiB. Send `If-None-Match: *` to create a missing file or `If-Match: "<sha256>"` to replace a known revision. Successful writes return the persisted digest in `ETag` and the JSON `sha256` field.
 - A `412` response means the expected revision differs from the relay's copy. Fetch the current copy and reconcile before another write. Portal answers and machine updates share the same queue files and write lock.

@@ -14,12 +14,16 @@
       2. Every rules/ path referenced by the core exists on disk.
       3. The core stays under -MaxCoreBytes, so the hot path does not silently regrow.
 
+    Use -SkipCrossRepoTargets for a repository-only CI checkout. Local checks verify
+    sibling targets by default.
+
     Exit 0 when all checks pass, 1 otherwise.
 #>
 [CmdletBinding()]
 param(
     [string] $RepoRoot,
-    [int]    $MaxCoreBytes = 26000
+    [int]    $MaxCoreBytes = 26000,
+    [switch] $SkipCrossRepoTargets
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +36,8 @@ if (-not (Test-Path -LiteralPath $core))     { Write-Error "Missing core: $core"
 if (-not (Test-Path -LiteralPath $rulesDir)) { Write-Error "Missing rules dir: $rulesDir"; exit 1 }
 
 $coreText = Get-Content -LiteralPath $core -Raw
+$crossRepoPattern = '`~/Repo/(?!agent-agnostic-harness/)([A-Za-z0-9._/-]+\.md)`'
+$localCoreText = [regex]::Replace($coreText, $crossRepoPattern, '')
 $failures = New-Object System.Collections.Generic.List[string]
 
 # 1. Every rule file is triggered from the core.
@@ -39,13 +45,13 @@ $ruleFiles = Get-ChildItem -LiteralPath $rulesDir -Filter *.md |
              Where-Object { $_.Name -ne 'README.md' }
 
 foreach ($f in $ruleFiles) {
-    if ($coreText -notmatch [regex]::Escape("rules/$($f.Name)")) {
+    if ($localCoreText -notmatch [regex]::Escape("rules/$($f.Name)")) {
         $failures.Add("untriggered: instructions/rules/$($f.Name) is never named by AGENTS.md, so nothing will ever open it")
     }
 }
 
 # 2. Every referenced rules/ path exists.
-$referenced = [regex]::Matches($coreText, 'instructions/rules/([A-Za-z0-9._-]+\.md)') |
+$referenced = [regex]::Matches($localCoreText, 'instructions/rules/([A-Za-z0-9._-]+\.md)') |
               ForEach-Object { $_.Groups[1].Value } |
               Sort-Object -Unique
 
@@ -63,11 +69,12 @@ foreach ($name in $referenced) {
 # @() so a single match is still a collection - Sort-Object -Unique returns a bare string
 # for one item, and .Count on that throws under Set-StrictMode, which is how install.ps1
 # runs this. The check reported cleanly on its own and crashed the installer.
-$crossRepo = @([regex]::Matches($coreText, '`~/Repo/(?!agent-agnostic-harness/)([A-Za-z0-9._/-]+\.md)`') |
+$crossRepo = @([regex]::Matches($coreText, $crossRepoPattern) |
              ForEach-Object { $_.Groups[1].Value } |
              Sort-Object -Unique)
 
 foreach ($rel in $crossRepo) {
+    if ($SkipCrossRepoTargets) { break }
     $abs = Join-Path (Split-Path -Parent $RepoRoot) ($rel -replace '/', '\')
     if (Test-Path -LiteralPath $abs) { continue }
 
@@ -99,11 +106,12 @@ if ($coreBytes -gt $MaxCoreBytes) {
 Write-Host "rule triggers" -ForegroundColor Green
 Write-Host ("  core: {0:N0} bytes (ceiling {1:N0})" -f $coreBytes, $MaxCoreBytes)
 Write-Host ("  rule files: {0}; triggered references: {1}; cross-repo targets: {2}" -f $ruleFiles.Count, $referenced.Count, $crossRepo.Count)
+if ($SkipCrossRepoTargets) { Write-Host '  cross-repo target verification skipped for this checkout' }
 
 if ($failures.Count -gt 0) {
     foreach ($msg in $failures) { Write-Host "  $msg" -ForegroundColor Red }
     exit 1
 }
 
-Write-Host "  all rule files triggered and all references resolve" -ForegroundColor Green
+Write-Host "  all rule files triggered and all checked references resolve" -ForegroundColor Green
 exit 0

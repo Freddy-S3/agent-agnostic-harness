@@ -16,6 +16,8 @@ Run an **adversarial** review of the complete diff using [Code Review](../codere
 `/ship` owns the gate presentation, approval timing, and the post-approval remediation sequence below.
 Return the complete `/codereview` verdict and findings so the orchestrator can render Gate 2.
 
+Use the evidence and handoff requirements in the [proactive workflow rule](../../instructions/rules/proactive-workflows.md). Scope an independent reviewer to the exact revision, acceptance and sources, and prioritize the behavior with the greatest rollback cost. Reconcile checks against the final revision.
+
 When the change has multiple material risk markers, run up to three independent read-only review lenses in parallel - behavior and spec fidelity, integration and security, and tests and operability - then give their reports to one synthesis owner.
 Do not launch review lenses merely to increase the worker count, and do not let them edit the worktree.
 The synthesis owner must reconcile duplicate findings against the settled diff and required checks before presenting Gate 2.
