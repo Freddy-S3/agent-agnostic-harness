@@ -1,6 +1,7 @@
 # User Preferences
 
 ## Workflow
+- Treat requests for recurring changes to how the assistant responds or works as standing preferences unless the user limits their scope. Save them proactively in an authorized cross-conversation store, verify the write, and say where they will apply. Keep one-off requests scoped to their task.
 - Run /SHIP automatically after any task that results in file changes in the workspace (features, bug fixes, refactors, tests, infrastructure, config, dependency updates, PR feedback, Jira tickets).
 - Do NOT run /SHIP for read-only tasks (research, answering questions, explaining code).
 

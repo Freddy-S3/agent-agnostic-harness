@@ -63,6 +63,7 @@ Choose the primary owner by task shape, not by a keyword match:
 | Throwaway experiment for a concrete design question | `/prototype` | Promote only the validated decision, not the artifact |
 | Merge or rebase is already in progress | `/resolving-merge-conflicts` | Focused build, test, and review |
 | Agent-facing harness document | `/writing-for-agents` | `/closing` when the change creates a reusable lesson |
+| Ongoing tutoring, drills, or guided study from a conversation | `/socratic-tutor` | Use the learner’s topic or supplied material |
 | Direct answer or trivial, reversible change | No named owner | Complete it directly and validate proportionately |
 
 When multiple rows match, prefer the owner responsible for the requested deliverable.

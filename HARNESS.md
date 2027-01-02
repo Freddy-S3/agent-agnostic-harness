@@ -18,6 +18,13 @@ The [integration contracts](docs/INTEGRATION-CONTRACTS.md) keep host and provide
 The [onboarding guide](docs/INTEGRATION-ONBOARDING.md) contains the chat format and the offline synthetic demo.
 Run `node tools/integration-demo/demo.mjs` to show the demo and `node --test tools/integration-demo/*.test.mjs` to validate its failure, resume, authorization, and duplicate-prevention paths.
 
+## Tutoring and study guides
+
+Use `/socratic-tutor <topic>` or ask to be taught, quizzed, or drilled on a topic.
+To study material from an existing conversation, ask the tutor to use that conversation as the source.
+Ask for `show progress` to see the skill map, or `save state` to get a checkpoint you can paste into a later chat with `resume from:`.
+The skill comes from [Jane Street’s Socratic Tutor](https://github.com/janestreet/agent_skills/tree/master/socratic-tutor) and includes its MIT license.
+
 ## Start Here
 
 Use `/ship <task>` for a substantial change when the command resolves to the harness skill.
