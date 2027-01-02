@@ -86,7 +86,7 @@ If Ship needs a decision mid-task, answer in the active chat. Independent work c
 
 In professional `/ship` runs, Gate 2 keeps a runnable local surface alive and includes a verified `Hand-test URL` or `Hand-test command` before waiting for `lgtm`.
 If no runnable surface exists or startup is blocked, Gate 2 states that explicitly instead of presenting automated results as a substitute for hand testing.
-Casual runs merge pull requests automatically after checks pass, including when the harness selects Ship internally. A human-typed Ship waits for your `lgtm` on the reviewed revision before merging.
+Casual runs enable GitHub auto-merge by default on verified pull requests and follow them through to merge, including when the harness selects Ship internally. A human-typed Ship waits for your `lgtm` on the reviewed revision before merging.
 Every pull request targets the repository default branch, and the readiness workflow rejects feature-branch bases.
 The `/pr` workflow refuses non-default bases, and `mainline-target` visibly fails if a PR is retargeted to a feature branch.
 GitHub protection is configured on the default branch; a manual merge into an unprotected feature branch remains possible outside the harness workflow.
